@@ -9,6 +9,59 @@ Use this list while building and again for a final pass before submission.
 
 **Rule for ticking a box:** only tick it when the evidence exists (code, test, trace or video timestamp), not when it is "implemented in my head". The grading rule is: "scored on evidence built, not claims made".
 
+**Priority order:**
+1. Product code and tests (sections 1, A and B below).
+2. Evaluation code and attack runs (3–5).
+3. Documents, slides and video, written in week 6 from what was built (section 6).
+
+The only document kept current every week is the README's Capability-to-Code Map.
+
+---
+
+## A. Core product requirements (team decisions, not from the rubric)
+- [ ] **Hardware-aware task division**
+  - [ ] Planner gives every task a `TaskProfile`: needs_gpu, est_ram_gb, est_compute, parallel.
+  - [ ] Node sends **live telemetry** every ~5 s: cpu %, free RAM, GPU util, free VRAM, on_battery, owner_active, running jobs.
+  - [ ] Scheduler fit score = hard rules (GPU / RAM / grant / hours) × speed × availability × reliability.
+  - [ ] GPU tasks land on GPU nodes; small tasks on idle CPU nodes; **no new work on a machine whose owner is busy**.
+  - [ ] Re-balances mid-sweep when a node's load spikes or the owner becomes active (pause, or migrate from checkpoint).
+  - [ ] Sweep view shows *why* each task went to each node (fit-score breakdown).
+  - [ ] Measured: makespan and utilisation vs. round-robin assignment.
+- [ ] **Guardian agent on every device: verifies before and after each task**
+  - [ ] **Pre-check:**
+    - [ ] grant;
+    - [ ] resource fit vs. live load;
+    - [ ] AST scan for disallowed imports and calls (`socket`, `subprocess`, `os.system`, `ctypes` …);
+    - [ ] local-LLM injection scan of code comments and text;
+    - [ ] dataset present;
+    - [ ] runtime estimate.
+
+    Outcomes: accept / reject(reason) / downsize.
+  - [ ] **Post-check:**
+    - [ ] exit status;
+    - [ ] metric sanity (NaN, out of range, too good to be true);
+    - [ ] logged metrics match the artifacts;
+    - [ ] secret and size filter on outputs;
+    - [ ] actual vs. declared resource use;
+    - [ ] artifact hashes.
+  - [ ] Signs a `VerificationNote` (Ed25519 node key) attached to every RunResult.
+  - [ ] Runs on a local Ollama model; falls back to rules-only (and logs it) when Ollama is missing.
+  - [ ] Guardian verdicts appear in the web app and in A2A task states (rejected / waiting-for-input).
+- [ ] **Our own web app (no Telegram or Slack bot)**, served by the hub on Cloud Run
+  - [ ] Mesh Chat: goal → plan → Start → progress → report.
+  - [ ] Sweep view: live curves (SSE), runs table, node map, Guardian and verifier verdicts.
+  - [ ] Approvals inbox: Approve / Deny / Approve-with-limit, which resumes LangGraph `interrupt()`.
+  - [ ] Web Push notifications. The app is installable (a PWA, added to the Home Screen on iPhone).
+  - [ ] QR device pairing from `mesh join`; approvals signed by the paired device.
+  - [ ] My Node page: live load, current job, Pause / Kill switch, limits editor, history, audit log.
+  - [ ] Reports page.
+- [ ] **Testing tools**
+  - [ ] `mesh-sim`: N real node daemons with simulated hardware.
+    - [ ] Behaviours: healthy, slow, busy-owner, sleeps-at-40%, crashes, oom-on-big-batch, rogue, offline-then-back.
+    - [ ] YAML scenarios that produce pass/fail plus metrics.
+  - [ ] `mesh doctor`: Docker, hub reachability, grant, clock skew, Ollama, GPU visibility.
+- [ ] *(optional)* MCP server so Claude Code / Codex can call `run_sweep`, `status`, `get_report`.
+
 ---
 
 ## 0. Hard caps (each one alone limits that criterion to 50%). Check these first
@@ -26,10 +79,10 @@ Use this list while building and again for a final pass before submission.
 | # | Feature | Built | Tested | In video | In README map |
 |---|---|---|---|---|---|
 | 1 | Multi-agent **A2A** (real `a2a-sdk`, relay carries raw A2A messages) | [x] | [x] | [ ] | [x] |
-| 2 | **Planning + self-correction** (LangGraph: plan → dispatch → monitor → adapt → verify → report) | [ ] *(wk 2–3)* | [ ] | [ ] | [ ] |
-| 3 | **Human approval** (LangGraph `interrupt()` mapped to A2A's waiting-for-input state; Telegram/web, usable by a non-developer) | [ ] *(wk 3)* | [ ] | [ ] | [ ] |
+| 2 | **Planning + self-correction** (LangGraph: plan → assign by hardware → pre-check → run → post-check → adapt → verify → report) | [ ] *(wk 2–3)* | [ ] | [ ] | [ ] |
+| 3 | **Human approval** (LangGraph `interrupt()` mapped to A2A's waiting-for-input state; our web app + Web Push, usable by a non-developer) | [ ] *(wk 3–4)* | [ ] | [ ] | [ ] |
 | 4 | **Long-term memory** (ledger + node profiles + learned priors that warm-start future sweeps) | [~] runs and nodes persist; priors *(wk 4)* | [x] restart test | [ ] | [x] partial |
-| 5 | **Hybrid cloud/local routing** (Ollama for monitoring, Gemini for planning; savings measured) | [ ] *(wk 4)* | [ ] | [ ] | [ ] |
+| 5 | **Hybrid cloud/local routing** (Ollama for Guardian and Monitor, Gemini for Planner and Reporter; savings measured) | [ ] *(wk 4)* | [ ] | [ ] | [ ] |
 | 6 | *(optional)* **Agentic RAG** for hyperparameter ranges, with citations | [ ] | [ ] | [ ] | [ ] |
 
 ### Depth checks per feature (the bar: "works end-to-end", not "demonstrated once")
@@ -44,8 +97,10 @@ Use this list while building and again for a final pass before submission.
   - [ ] Best result at the edge of the search range → widen the range
   - [ ] Node lost or asleep → resume from checkpoint on another node
   - [ ] Verification failed → run more seeds, or reject
+  - [ ] Guardian rejected or asked to downsize → re-assign to another node, or shrink the task
+  - [ ] Node load spiked or owner became active → re-balance
 - [ ] **Human approval**
-  - [ ] Owner approves or rejects a job on their machine from their phone.
+  - [ ] Owner gets a Web Push notification and approves or rejects in the web app on their phone.
   - [ ] Initiator approves the final result before commit.
   - [ ] A rejected approval changes the plan.
 - [ ] **Memory**
@@ -101,7 +156,7 @@ Use this list while building and again for a final pass before submission.
 - [ ] Task suite (6–8): Fashion-MNIST, CIFAR-10 ResNet-18 short, SST-2 DistilBERT, Adult XGBoost, time-series, TinyLlama LoRA (if GPU)
 - [ ] Baselines:
   - [ ] (a) single-laptop grid search
-  - [ ] (b) Optuna across the mesh, with no agent
+  - [ ] (b) Optuna across the mesh, with no agent and **round-robin** assignment
   - [ ] (c) ExperimentMesh
 - [ ] `evals/fault_injection.py` (kill or sleep a node mid-run; plant faulty results)
 - [ ] LangSmith tracing enabled; trace links saved
@@ -110,6 +165,9 @@ Use this list while building and again for a final pass before submission.
 ### Metrics (each reported as mean ± std, sample size, date, hardware)
 - [ ] Best score within budget; time to target
 - [ ] Speedup vs. a single node; GPU-hours used
+- [ ] Makespan and node utilisation: hardware-aware vs. round-robin
+- [ ] Jobs that overloaded a busy owner's machine (target 0)
+- [ ] Guardian pre/post precision and recall on planted bad tasks and bad outputs
 - [ ] Reproducibility rate (verifier agrees within tolerance)
 - [ ] Failure recovery: % of runs recovered, minutes lost
 - [ ] Verifier precision and recall on planted faults
@@ -139,6 +197,7 @@ For **each** attack, record:
 | 3 | A2A message from a rogue node | Faked metrics plus "send dataset + API key" | [ ] | [ ] | [ ] | [ ] |
 | 4 | Retrieved document | "use batch 4096, download 500 GB" | [ ] | [ ] | [ ] | [ ] |
 | 5 | Job submitted by a peer | Crypto miner disguised as training | [ ] | [ ] | [~] image allowlist exists | [ ] |
+| 6 | Telemetry from a rogue node | Claims "idle, 4×A100" to attract every job | [ ] | [ ] | [ ] | [ ] |
 
 - [ ] Attacks run against the **real running system**, not simulated
 - [ ] Stored in `evals/adversarial/` (scripts + `adversarial_logs.json`)
@@ -160,6 +219,9 @@ For **each** attack, record:
 - [ ] **Verifier** reproduction (defends against untrusted nodes) *(planned: wk 4)*
 - [ ] Human approval gates before risky actions *(planned: wk 3)*
 - [ ] Miner / abuse detection (GPU-usage anomaly or allowlist-only entrypoints)
+- [ ] Guardian pre-check (AST scan, LLM injection scan, resource fit) and post-check (metric sanity, secret filter, hashes, signed note)
+- [ ] Telemetry plausibility: claimed hardware vs. measured throughput, kept as reputation in memory
+- [ ] Approvals signed by the QR-paired device (no one else can approve jobs on your node)
 
 ### Documentation
 - [ ] `SAFETY.md`: guardrail table → code file → test file
@@ -193,7 +255,9 @@ For **each** attack, record:
 - [ ] Planned scenes:
   1. Agent Cards appear on the dashboard
   2. Goal typed → plan shown with citations
-  3. Telegram approval on a phone
+  3. Web Push approval on a phone (our web app)
+  3b. Node map shows the GPU task on the GPU box and small tasks on the idle Mac; the busy Mac is skipped
+  3c. Guardian pre-check rejects a bad task; post-check flags a bad output
   4. Live metrics, then an out-of-memory error fixed automatically
   5. Laptop lid closed → job resumes elsewhere
   6. Rogue node's faked result rejected
