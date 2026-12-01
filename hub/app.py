@@ -11,16 +11,18 @@ from __future__ import annotations
 import asyncio
 import base64
 import json
+import hashlib
 import secrets
 import time
 import uuid
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import StreamingResponse
+from fastapi.responses import HTMLResponse, StreamingResponse
 
 from coordinator.scheduler import choose_node
 from hub.ledger import make_ledger
-from shared.schemas import RunResult, TaskProfile, Telemetry
+from hub.web import APP_HTML
+from shared.schemas import ApprovalLimits, ApprovalRequest, RunResult, TaskProfile, Telemetry
 from shared.signing import node_id_for, verify
 
 MAX_CLOCK_SKEW_S = 120
@@ -50,6 +52,13 @@ def create_app(ledger=None) -> FastAPI:
         if abs(time.time() - float(payload.get("ts", 0))) > MAX_CLOCK_SKEW_S:
             raise HTTPException(401, "stale or future timestamp (replay?)")
         return payload
+
+    def _public_approval(record: dict) -> dict:
+        return {key: value for key, value in record.items() if key != "token_sha256"}
+
+    @app.get("/", response_class=HTMLResponse)
+    async def web_app():
+        return APP_HTML
 
     @app.post("/register")
     async def register(body: dict):
@@ -108,6 +117,64 @@ def create_app(ledger=None) -> FastAPI:
     @app.get("/runs")
     async def runs(limit: int = 50):
         return app.state.ledger.list_runs(limit)
+
+    @app.post("/approvals")
+    async def create_approval(body: dict):
+        node = app.state.ledger.get_node(body.get("node_id", ""))
+        if not node:
+            raise HTTPException(404, "unknown node")
+        payload = _verified(body, node["public_key"])
+        approval = ApprovalRequest.model_validate(payload.get("approval"))
+        if approval.node_id != node["node_id"] or approval.status != "pending":
+            raise HTTPException(403, "node may only create its own pending approvals")
+        existing = app.state.ledger.get_approval(approval.approval_id)
+        if existing and existing.get("status") != "pending":
+            raise HTTPException(409, "approval is already resolved")
+        app.state.ledger.upsert_approval(approval.approval_id, approval.model_dump())
+        return approval.public_dump()
+
+    @app.get("/approvals")
+    async def approvals(limit: int = 100):
+        return [_public_approval(record) for record in app.state.ledger.list_approvals(limit)]
+
+    @app.get("/approvals/{approval_id}")
+    async def approval(approval_id: str):
+        record = app.state.ledger.get_approval(approval_id)
+        if not record:
+            raise HTTPException(404, "unknown approval")
+        return _public_approval(record)
+
+    @app.post("/approvals/{approval_id}/decision")
+    async def decide_approval(approval_id: str, body: dict):
+        record = app.state.ledger.get_approval(approval_id)
+        if not record:
+            raise HTTPException(404, "unknown approval")
+        if record["status"] != "pending":
+            raise HTTPException(409, "approval is already resolved")
+        if time.time() >= float(record["expires_at"]):
+            record.update({"status": "denied", "reason": "owner approval timed out", "decided_at": time.time()})
+            app.state.ledger.upsert_approval(approval_id, record)
+            raise HTTPException(410, "approval expired")
+        supplied = hashlib.sha256(str(body.get("token", "")).encode()).hexdigest()
+        if not secrets.compare_digest(supplied, record.get("token_sha256", "")):
+            raise HTTPException(401, "invalid owner approval token")
+        decision = body.get("decision")
+        if decision not in ("approved", "denied"):
+            raise HTTPException(422, "decision must be approved or denied")
+        limits = ApprovalLimits.model_validate(body.get("limits") or {})
+        requested = {"cpus": record["cpus"], "mem_gb": record["mem_gb"], "timeout_s": record["timeout_s"]}
+        for key, value in limits.model_dump(exclude_none=True).items():
+            if value > requested[key]:
+                raise HTTPException(422, f"{key} limit cannot exceed the submitted request")
+        has_limits = bool(limits.model_dump(exclude_none=True))
+        record.update({
+            "status": ("denied" if decision == "denied" else
+                       "approved-with-limits" if has_limits else "approved"),
+            "limits": limits.model_dump(), "reason": str(body.get("reason", ""))[:500],
+            "decided_at": time.time(),
+        })
+        app.state.ledger.upsert_approval(approval_id, record)
+        return _public_approval(record)
 
     @app.websocket("/ws/{node_id}")
     async def tunnel_ws(ws: WebSocket, node_id: str):

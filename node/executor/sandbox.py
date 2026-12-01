@@ -15,10 +15,20 @@ import time
 from collections import deque
 from collections.abc import Callable
 from pathlib import Path
+from typing import TYPE_CHECKING, Protocol
 
 from shared.schemas import JobManifest, MetricEvent, RunResult
 
+if TYPE_CHECKING:
+    from node.guardian.postcheck import PostcheckOutcome
+
 OnMetric = Callable[[MetricEvent], None]
+
+
+class Postcheck(Protocol):
+    def __call__(self, result: RunResult, output_dir: Path) -> "PostcheckOutcome": ...
+
+
 UNSANDBOXED_ENV = "MESH_ALLOW_UNSANDBOXED"
 
 
@@ -63,16 +73,18 @@ def docker_available() -> bool:
         return False
 
 
-def run_job(job: JobManifest, node_id: str, on_metric: OnMetric | None = None) -> RunResult:
+def run_job(job: JobManifest, node_id: str, on_metric: OnMetric | None = None,
+            postcheck: Postcheck | None = None) -> RunResult:
     if docker_available():
-        return _run_docker(job, node_id, on_metric)
+        return _run_docker(job, node_id, on_metric, postcheck)
     if os.environ.get(UNSANDBOXED_ENV) == "1":
-        return _run_unsandboxed_dev(job, node_id, on_metric)
+        return _run_unsandboxed_dev(job, node_id, on_metric, postcheck)
     return RunResult(job_id=job.job_id, node_id=node_id, status="rejected",
                      reason=f"Docker unavailable and {UNSANDBOXED_ENV} not set; refusing to run unsandboxed")
 
 
-def _run_docker(job: JobManifest, node_id: str, on_metric: OnMetric | None) -> RunResult:
+def _run_docker(job: JobManifest, node_id: str, on_metric: OnMetric | None,
+                postcheck: Postcheck | None) -> RunResult:
     import docker
     client = docker.from_env()
     metrics: list[MetricEvent] = []
@@ -111,10 +123,12 @@ def _run_docker(job: JobManifest, node_id: str, on_metric: OnMetric | None) -> R
         finally:
             timer.cancel()
             container.remove(force=True)
-    return _result(job, node_id, exit_code, timed_out.is_set(), metrics, tail, start, "docker")
+        result = _result(job, node_id, exit_code, timed_out.is_set(), metrics, tail, start, "docker")
+        return _apply_postcheck(result, out, postcheck)
 
 
-def _run_unsandboxed_dev(job: JobManifest, node_id: str, on_metric: OnMetric | None) -> RunResult:
+def _run_unsandboxed_dev(job: JobManifest, node_id: str, on_metric: OnMetric | None,
+                         postcheck: Postcheck | None) -> RunResult:
     # ponytail: dev-only fallback for machines without Docker; no isolation. Never enable on a shared node.
     metrics: list[MetricEvent] = []
     tail: deque[str] = deque(maxlen=50)
@@ -138,7 +152,8 @@ def _run_unsandboxed_dev(job: JobManifest, node_id: str, on_metric: OnMetric | N
             exit_code = proc.wait()
         finally:
             timer.cancel()
-    return _result(job, node_id, exit_code, timed_out.is_set(), metrics, tail, start, "unsandboxed-dev")
+        result = _result(job, node_id, exit_code, timed_out.is_set(), metrics, tail, start, "unsandboxed-dev")
+        return _apply_postcheck(result, out, postcheck)
 
 
 def _split_lines(chunks):
@@ -156,3 +171,17 @@ def _result(job, node_id, exit_code, timed_out, metrics, tail, start, sandbox) -
     return RunResult(job_id=job.job_id, node_id=node_id, status=status, exit_code=exit_code,
                      metrics=metrics, duration_s=round(time.time() - start, 3),
                      log_tail="\n".join(tail), sandbox=sandbox)
+
+
+def _apply_postcheck(result: RunResult, output_dir: Path, check: Postcheck | None) -> RunResult:
+    if check is None:
+        return result
+    outcome = check(result, output_dir)
+    updates = {
+        "artifacts": outcome.artifacts,
+        "log_tail": outcome.sanitized_log_tail,
+        "verification_notes": [outcome.note],
+    }
+    if outcome.note.verdict == "fail":
+        updates.update(status="failed", reason=outcome.note.reason)
+    return result.model_copy(update=updates)

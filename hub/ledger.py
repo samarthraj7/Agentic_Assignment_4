@@ -19,6 +19,7 @@ class SqliteLedger:
         with self._lock, self._db:
             self._db.execute("CREATE TABLE IF NOT EXISTS nodes (node_id TEXT PRIMARY KEY, data TEXT, updated REAL)")
             self._db.execute("CREATE TABLE IF NOT EXISTS runs (job_id TEXT, node_id TEXT, data TEXT, created REAL)")
+            self._db.execute("CREATE TABLE IF NOT EXISTS approvals (approval_id TEXT PRIMARY KEY, data TEXT, updated REAL)")
 
     def upsert_node(self, node_id: str, record: dict) -> None:
         with self._lock, self._db:
@@ -41,6 +42,21 @@ class SqliteLedger:
     def list_runs(self, limit: int = 50) -> list[dict]:
         with self._lock:
             rows = self._db.execute("SELECT data FROM runs ORDER BY created DESC LIMIT ?", (limit,))
+            return [json.loads(r[0]) for r in rows]
+
+    def upsert_approval(self, approval_id: str, record: dict) -> None:
+        with self._lock, self._db:
+            self._db.execute("INSERT OR REPLACE INTO approvals VALUES (?, ?, ?)",
+                             (approval_id, json.dumps(record), time.time()))
+
+    def get_approval(self, approval_id: str) -> dict | None:
+        with self._lock:
+            row = self._db.execute("SELECT data FROM approvals WHERE approval_id = ?", (approval_id,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def list_approvals(self, limit: int = 100) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT data FROM approvals ORDER BY updated DESC LIMIT ?", (limit,))
             return [json.loads(r[0]) for r in rows]
 
 
@@ -67,6 +83,19 @@ class FirestoreLedger:
         from google.cloud import firestore
         q = self._db.collection("runs").order_by("_created", direction=firestore.Query.DESCENDING).limit(limit)
         return [{k: v for k, v in d.to_dict().items() if k != "_created"} for d in q.stream()]
+
+    def upsert_approval(self, approval_id: str, record: dict) -> None:
+        self._db.collection("approvals").document(approval_id).set({**record, "_updated": time.time()})
+
+    def get_approval(self, approval_id: str) -> dict | None:
+        snap = self._db.collection("approvals").document(approval_id).get()
+        return {k: v for k, v in snap.to_dict().items() if k != "_updated"} if snap.exists else None
+
+    def list_approvals(self, limit: int = 100) -> list[dict]:
+        from google.cloud import firestore
+        query = (self._db.collection("approvals").order_by(
+            "_updated", direction=firestore.Query.DESCENDING).limit(limit))
+        return [{k: v for k, v in doc.to_dict().items() if k != "_updated"} for doc in query.stream()]
 
 
 def make_ledger():

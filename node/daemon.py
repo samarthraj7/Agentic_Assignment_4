@@ -8,11 +8,13 @@ from __future__ import annotations
 import asyncio
 import base64
 import contextlib
+import hashlib
 import json
 import logging
 import os
 import socket
 import time
+import uuid
 from pathlib import Path
 
 import httpx
@@ -24,12 +26,13 @@ from node.a2a_server import RPC_PATH, MeshNodeExecutor, build_app
 from node.agent_card import build_agent_card, detect_capabilities
 from node.guardian import Guardian
 from node.telemetry import collect_telemetry, load_simulated_profile
-from shared.schemas import Grant, RunResult, Telemetry, VerificationNote
+from shared.schemas import ApprovalRequest, Grant, JobManifest, RunResult, Telemetry, VerificationNote
 from shared.signing import load_or_create_key, node_id_for, public_b64, sign
 
 log = logging.getLogger("mesh.node")
 DEFAULT_GRANT = {"owner": "", "allowed_images": ["python:3.12-slim", "experimentmesh/torch-cpu:0.1"],
-                 "max_job_seconds": 1800, "max_cpus": 2.0, "max_mem_gb": 4.0, "max_jobs_per_day": 50}
+                 "max_job_seconds": 1800, "max_cpus": 2.0, "max_mem_gb": 4.0, "max_jobs_per_day": 50,
+                 "require_approval": False, "approval_token": ""}
 
 
 def load_grant(home: Path, owner: str) -> Grant:
@@ -83,6 +86,37 @@ class NodeDaemon:
         body = self._signed({"node_id": self.node_id, "telemetry": telemetry.model_dump()})
         r = await self.http.post(f"{self.hub_url}/nodes/{self.node_id}/telemetry", json=body)
         r.raise_for_status()
+
+    async def request_approval(self, job: JobManifest, on_created) -> ApprovalRequest:
+        now = time.time()
+        approval = ApprovalRequest(
+            approval_id=uuid.uuid4().hex, job_id=job.job_id, node_id=self.node_id, node_name=self.name,
+            image=job.image, cpus=job.cpus, mem_gb=job.mem_gb, timeout_s=job.timeout_s,
+            code_sha256=hashlib.sha256(json.dumps(
+                job.files, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
+            created_at=now, expires_at=now + float(os.environ.get("MESH_APPROVAL_TIMEOUT", "900")),
+            token_sha256=hashlib.sha256(self.grant.approval_token.encode()).hexdigest(),
+        )
+        response = await self.http.post(
+            f"{self.hub_url}/approvals",
+            json={"node_id": self.node_id, **self._signed({"approval": approval.model_dump()})},
+        )
+        response.raise_for_status()
+        await on_created(approval)
+        interval = max(0.05, float(os.environ.get("MESH_APPROVAL_POLL_INTERVAL", "1")))
+        while time.time() < approval.expires_at:
+            response = await self.http.get(f"{self.hub_url}/approvals/{approval.approval_id}")
+            response.raise_for_status()
+            current = ApprovalRequest.model_validate(response.json())
+            if current.status != "pending":
+                return current
+            await asyncio.sleep(interval)
+        with contextlib.suppress(httpx.HTTPError):
+            await self.http.post(f"{self.hub_url}/approvals/{approval.approval_id}/decision", json={
+                "decision": "denied", "token": self.grant.approval_token,
+                "reason": "owner approval timed out",
+            })
+        return approval.model_copy(update={"status": "denied", "reason": "owner approval timed out"})
 
     async def _telemetry_loop(self) -> None:
         while True:
@@ -143,7 +177,8 @@ class NodeDaemon:
             return note.model_copy(update={"signature": sign(self.key, note.signing_payload())})
 
         executor = MeshNodeExecutor(self.node_id, self.grant, report=self.report,
-                                    guardian=guardian, sign_note=sign_note)
+                                    guardian=guardian, sign_note=sign_note,
+                                    request_approval=self.request_approval)
         server = uvicorn.Server(uvicorn.Config(build_app(self.card, executor), host="127.0.0.1",
                                                port=self.local_port, log_level="warning"))
         serve = asyncio.create_task(server.serve())

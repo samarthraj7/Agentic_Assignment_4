@@ -3,9 +3,11 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Callable
+from pathlib import Path
 
+from node.guardian.postcheck import PostcheckOutcome, postcheck
 from shared.schemas import (GuardianCheck, JobManifest, NodeCapabilities, SimulatedNodeProfile,
-                            Telemetry, VerificationNote)
+                            RunResult, Telemetry, VerificationNote)
 
 TelemetryFn = Callable[[], Telemetry]
 BLOCKED_IMPORTS = {"socket", "subprocess", "ctypes"}
@@ -58,6 +60,9 @@ class Guardian:
         self.capabilities = capabilities
         self.telemetry = telemetry
         self.simulated = simulated
+
+    def postcheck(self, result: RunResult, output_dir: Path) -> PostcheckOutcome:
+        return postcheck(self.node_id, result, output_dir)
 
     def precheck(self, job: JobManifest) -> VerificationNote:
         checks: list[GuardianCheck] = []

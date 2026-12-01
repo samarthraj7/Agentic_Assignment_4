@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
+from hub.ledger import SqliteLedger
 from node.policy.grants import check_grant
 from shared.schemas import Grant, JobManifest
 from shared.signing import load_or_create_key, node_id_for, public_b64, sign, verify
@@ -60,3 +61,17 @@ def test_grant_allowed_hours_wraps_midnight():
     assert check_grant(_job(), g, 0, now=at(3))[0]
     assert not check_grant(_job(), g, 0, now=at(12))[0]
     assert check_grant(_job(), GRANT, 0)[0]
+
+
+def test_approval_required_grant_must_have_owner_token():
+    grant = GRANT.model_copy(update={"require_approval": True, "approval_token": ""})
+    ok, reason = check_grant(_job(), grant, 0)
+    assert not ok and "approval_token" in reason
+
+
+def test_approval_record_survives_sqlite_reopen(tmp_path):
+    path = str(tmp_path / "ledger.db")
+    first = SqliteLedger(path)
+    first.upsert_approval("a1", {"approval_id": "a1", "status": "pending"})
+    second = SqliteLedger(path)
+    assert second.get_approval("a1") == {"approval_id": "a1", "status": "pending"}

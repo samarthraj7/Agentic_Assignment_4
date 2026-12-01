@@ -9,7 +9,7 @@ and node controls. CSCI 599 Assignment 4 capstone.
 - Diagrams (use case, flows, build plan): [docs/DIAGRAMS.md](docs/DIAGRAMS.md)
 - Grading checklist: [To_do_to_check.md](To_do_to_check.md)
 
-**Status: week 2 in progress.** One job travels end to end:
+**Status: week 3 in progress.** One job travels end to end:
 1. the CLI sends it over A2A through the hub relay;
 2. the node checks the owner's grant;
 3. the job runs in the Docker sandbox, with metrics streaming back live;
@@ -23,16 +23,22 @@ the jobs concurrently over A2A, stream their metrics, and collect one sweep outc
 Every valid job now passes through a deterministic on-device Guardian pre-check. Owner grants, live-memory fit,
 prohibited Python imports/calls and simulated batch limits produce a signed `VerificationNote`. An oversized batch
 enters A2A's `input-required` state; the coordinator applies the suggested limit and retries it once.
+After execution, the Guardian validates exit status and metric ranges, compares the final logged loss with
+`result.json`, filters secrets and oversized or unsafe outputs, and records SHA-256 artifact metadata. Both the pre-
+and post-run notes are signed on the node; failed post-checks change the run to `failed` and withhold artifact metadata.
+For owner-controlled nodes, a grant can now require human approval. The node creates a signed request, moves the A2A
+task to `input-required`, and waits. The hub's web inbox accepts an owner token to approve, deny, or reduce CPU, RAM,
+and timeout limits; only then does the node continue. Approval records survive hub restarts in SQLite or Firestore.
 
-Next up: Guardian post-checks (metric sanity, output filtering and artifact hashes), followed by an approval pause.
+Next up: live sweep progress in the web app, followed by Web Push and QR-based device pairing.
 Firestore support exists; Cloud Run deployment is not yet verified.
 
 ## Layout
 ```
 shared/   schemas.py (wire contracts) · signing.py (Ed25519 node identity)
 node/     daemon.py · a2a_server.py · agent_card.py · policy/grants.py · executor/sandbox.py
-          guardian/precheck.py (grant/resource/AST/batch checks and signed verdicts)
-hub/      app.py (registry, ledger API, A2A relay over WebSocket) · ledger.py (SQLite | Firestore)
+          guardian/{precheck,postcheck}.py (local checks and signed verdicts)
+hub/      app.py (registry, approvals, ledger API, A2A relay) · web.py · ledger.py (SQLite | Firestore)
 coordinator/ scheduler.py (fit score) · sweep.py (plan, concurrent A2A dispatch, collect)
 sim/      mesh_sim.py · controlled node profiles · three-node scenario
 cli/      mesh.py (nodes, runs, submit)
@@ -92,6 +98,18 @@ curl -s http://127.0.0.1:8080/schedule \
 **Two laptops:** run the hub where both can reach it (Cloud Run, or one laptop on the same Wi-Fi), then point each node's `HUB_URL` at it.
 Nodes only make outbound connections, so home routers need no port forwarding.
 
+## Require owner approval
+Set these fields in the node's `grant.json`, restart the node, and open the hub URL in a browser:
+```json
+{
+  "require_approval": true,
+  "approval_token": "choose-a-long-owner-only-token"
+}
+```
+Submitting a job now pauses at `input-required`. The Approvals inbox shows its image, resource request, and code hash.
+The owner token is sent only with the decision and is stored by the hub only as a SHA-256 verifier. Use HTTPS when the
+hub is not on localhost. QR pairing and asymmetric approval signatures remain a later hardening step.
+
 **PyTorch job:**
 1. `docker build -f jobs/Dockerfile.torch-cpu -t experimentmesh/torch-cpu:0.1 jobs`
 2. `mesh submit jobs/fashion_mnist --image experimentmesh/torch-cpu:0.1`
@@ -134,10 +152,10 @@ Rows marked *planned* are design commitments, not yet implemented.
 |---|---|---|---|---|
 | Advanced Feature 1 | Multi-agent A2A | `node/a2a_server.py` (L27-L91), `node/agent_card.py` (L41-L62), `hub/app.py` (L120-L148), `cli/mesh.py` (L44-L68) | `MeshNodeExecutor`, `build_agent_card`, `relay`, `submit` | A2A v1.0 JSON-RPC via `a2a-sdk` 1.3.1. Agent Card with a hardware-capabilities extension. Streaming task updates. The hub relays raw A2A bytes |
 | Advanced Feature 2 | Multi-step planning + self-correction | `coordinator/scheduler.py`, `coordinator/sweep.py` | `choose_nodes_for_sweep`, `plan_sweep`, `run_sweep`, `CorrectionEvent` | Multi-job assignment and concurrent A2A execution work. Guardian `downsize` triggers a smaller-batch retry; NaN, OOM-after-run, widening and node-loss branches remain planned |
-| Advanced Feature 3 | Human-in-the-loop approvals | *planned* `coordinator/graph.py`, `hub/approvals.py`, `web/` (Approvals inbox, Web Push, QR pairing) | — | Week 3–4. LangGraph `interrupt()` ↔ A2A waiting-for-input state; our own web app, no third-party bot |
+| Advanced Feature 3 | Human-in-the-loop approvals | `hub/app.py`, `hub/web.py`, `hub/ledger.py`, `node/daemon.py`, `node/a2a_server.py` | `create_approval`, `decide_approval`, `NodeDaemon.request_approval` | A signed node request pauses the A2A task in `input-required`; the token-protected web inbox can approve, deny, or reduce limits. Web Push, QR pairing, and LangGraph integration remain planned |
 | Advanced Feature 4 | Long-term memory | `hub/ledger.py` (L15-L75) | `SqliteLedger`, `FirestoreLedger` | Runs and nodes survive hub restart (verified). Node throughput profiles and hyperparameter priors: *planned* |
 | Advanced Feature 5 | Hybrid cloud/local routing | *planned* `coordinator/router.py`, `node/guardian/` | — | Week 4. Guardian and Monitor on local Ollama; Planner and Reporter on Gemini |
-| Agent (per device) | Guardian pre/post verification | `node/guardian/precheck.py`, `node/a2a_server.py`, `shared/schemas.py`; *planned* `node/guardian/postcheck.py` | `Guardian.precheck`, `VerificationNote` | Deterministic grant, AST, live-memory and batch checks run before execution. Notes are Ed25519-signed and carried in `RunResult`; post-check and local-LLM scan remain planned |
+| Agent (per device) | Guardian pre/post verification | `node/guardian/precheck.py`, `node/guardian/postcheck.py`, `node/a2a_server.py`, `shared/schemas.py` | `Guardian.precheck`, `Guardian.postcheck`, `VerificationNote` | Deterministic grant, AST, live-memory and batch checks run before execution. Post-check validates exit/metrics, compares `result.json`, filters output and hashes artifacts. Both notes are Ed25519-signed; local-LLM scan remains planned |
 | Scheduling | Hardware- and load-aware task division | `shared/schemas.py` (L28-L70), `node/telemetry.py` (L13-L49), `coordinator/scheduler.py` (L12-L80), `coordinator/sweep.py` (L40-L98), `hub/app.py` (L74-L94) | `TaskProfile`, `Telemetry`, `collect_telemetry`, `score_node`, `choose_nodes_for_sweep`, `run_sweep` | Signed heartbeats, explainable scoring and automatic sweep dispatch are implemented. Real owner-activity detection and mid-run re-balancing remain planned |
 | Testing tool | Multi-node simulator | `sim/mesh_sim.py` (L19-L68), `sim/profiles/`, `sim/scenarios/three-nodes.json`, `tests/test_scheduler.py` | `load_scenario`, `main` | Runs real node daemons with labelled simulated hardware/load. Healthy and busy-owner scheduling are verified; fault behaviors remain planned |
 | Guardrail 1 | Sandbox isolation | `node/executor/sandbox.py` (L66-L114) | `run_job`, `_run_docker` | Network off, read-only code, runs as `nobody`, Linux capabilities dropped, limits on processes, memory and CPU, timeout. Refuses to run without Docker |

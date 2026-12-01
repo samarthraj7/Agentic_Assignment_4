@@ -19,18 +19,22 @@ from starlette.applications import Starlette
 from node.executor import sandbox
 from node.guardian import Guardian
 from node.policy.grants import check_grant
-from shared.schemas import GuardianCheck, Grant, JobManifest, RunResult, VerificationNote
+from shared.schemas import ApprovalRequest, GuardianCheck, Grant, JobManifest, RunResult, VerificationNote
 
 RPC_PATH = "/a2a"
 ReportFn = Callable[[RunResult], Awaitable[None]]
 SignNoteFn = Callable[[VerificationNote], VerificationNote]
+ApprovalCreatedFn = Callable[[ApprovalRequest], Awaitable[None]]
+ApprovalFn = Callable[[JobManifest, ApprovalCreatedFn], Awaitable[ApprovalRequest]]
 
 
 class MeshNodeExecutor(AgentExecutor):
     def __init__(self, node_id: str, grant: Grant, report: ReportFn | None = None,
-                 guardian: Guardian | None = None, sign_note: SignNoteFn | None = None):
+                 guardian: Guardian | None = None, sign_note: SignNoteFn | None = None,
+                 request_approval: ApprovalFn | None = None):
         self.node_id, self.grant, self.report = node_id, grant, report
         self.guardian, self.sign_note = guardian, sign_note
+        self.request_approval = request_approval
         self._day, self._jobs_today = date.today(), 0
 
     def _count_job(self) -> int:
@@ -69,6 +73,7 @@ class MeshNodeExecutor(AgentExecutor):
             await say(TaskState.TASK_STATE_REJECTED, f"rejected by owner grant: {reason}", result.model_dump())
             return
 
+        pre_notes = []
         if self.guardian:
             note = self.guardian.precheck(job)
             note = note.model_copy(update={
@@ -86,6 +91,35 @@ class MeshNodeExecutor(AgentExecutor):
                          else TaskState.TASK_STATE_REJECTED)
                 await say(state, f"Guardian {note.verdict}: {note.reason}", result.model_dump())
                 return
+            pre_notes = [note]
+
+        approval_id = None
+        if self.grant.require_approval:
+            if not self.request_approval:
+                result = RunResult(job_id=job.job_id, node_id=self.node_id, status="rejected",
+                                   reason="approval service is unavailable", verification_notes=pre_notes)
+                await self._report(result)
+                await say(TaskState.TASK_STATE_REJECTED, result.reason, result.model_dump())
+                return
+
+            async def approval_created(request: ApprovalRequest) -> None:
+                await say(TaskState.TASK_STATE_INPUT_REQUIRED,
+                          f"waiting for owner approval {request.approval_id}", request.public_dump())
+
+            decision = await self.request_approval(job, approval_created)
+            approval_id = decision.approval_id
+            if decision.status == "denied":
+                result = RunResult(job_id=job.job_id, node_id=self.node_id, status="rejected",
+                                   reason=decision.reason or "owner denied approval",
+                                   approval_id=approval_id, verification_notes=pre_notes)
+                await self._report(result)
+                await say(TaskState.TASK_STATE_REJECTED, result.reason, result.model_dump())
+                return
+            limits = decision.limits.model_dump(exclude_none=True)
+            job = job.model_copy(update={key: value for key, value in limits.items()})
+            await say(TaskState.TASK_STATE_WORKING,
+                      f"owner {decision.status}; effective limits: cpus={job.cpus:g}, "
+                      f"mem={job.mem_gb:g}GB, timeout={job.timeout_s}s")
         self._jobs_today += 1
 
         await say(TaskState.TASK_STATE_WORKING, f"job {job.job_id} accepted on node {self.node_id}")
@@ -96,9 +130,15 @@ class MeshNodeExecutor(AgentExecutor):
             pending.append(asyncio.run_coroutine_threadsafe(
                 say(TaskState.TASK_STATE_WORKING, "metric", {"metric": m.model_dump()}), loop))
 
-        result = await asyncio.to_thread(sandbox.run_job, job, self.node_id, on_metric)
+        postcheck = self.guardian.postcheck if self.guardian else None
+        result = await asyncio.to_thread(sandbox.run_job, job, self.node_id, on_metric, postcheck)
         if self.guardian:
-            result = result.model_copy(update={"verification_notes": [note]})
+            post_notes = result.verification_notes
+            if self.sign_note:
+                post_notes = [self.sign_note(post_note) for post_note in post_notes]
+            result = result.model_copy(update={"verification_notes": [note, *post_notes]})
+        if approval_id:
+            result = result.model_copy(update={"approval_id": approval_id})
         await asyncio.gather(*(asyncio.wrap_future(f) for f in pending))  # metrics before terminal event
         await self._report(result)
         await updater.add_artifact([new_data_part(result.model_dump())], name="run_result")

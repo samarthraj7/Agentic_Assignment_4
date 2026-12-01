@@ -1,5 +1,6 @@
 """Hub + node daemon + CLI submit, all in-process over real sockets."""
 import asyncio
+import json
 import socket
 import threading
 import time
@@ -13,7 +14,7 @@ from cli.mesh import manifest_from_dir, submit
 from coordinator.sweep import run_sweep
 from hub.app import create_app
 from hub.ledger import SqliteLedger
-from node.daemon import NodeDaemon
+from node.daemon import DEFAULT_GRANT, NodeDaemon
 from node.executor import sandbox
 from shared.schemas import TaskProfile, VerificationNote
 from shared.signing import load_or_create_key, node_id_for, public_b64, sign, verify
@@ -81,6 +82,12 @@ def test_job_end_to_end_over_a2a_relay(hub, tmp_path, monkeypatch):
             result = await submit(job, daemon.node_id, hub, on_event=events.append)
             assert result["status"] == "completed" and len(result["metrics"]) == 3
             assert sum("step" in e for e in events) == 3  # metrics streamed through the relay
+            notes = [VerificationNote.model_validate(raw) for raw in result["verification_notes"]]
+            assert [note.stage for note in notes] == ["pre", "post"]
+            assert notes[1].verdict == "pass"
+            assert all(verify(daemon.pub, note.signing_payload(), note.signature) for note in notes)
+            assert result["artifacts"][0]["path"] == "result.json"
+            assert len(result["artifacts"][0]["sha256"]) == 64
 
             sweep = await run_sweep(job, [
                 {"lr": 0.1, "epochs": 2, "sleep": 0},
@@ -140,5 +147,81 @@ def test_guardian_downsize_is_retried_by_coordinator(hub, tmp_path, monkeypatch)
         first_note = outcome.runs[0].verification_notes[0]
         assert verify(daemon.pub, first_note.signing_payload(), first_note.signature)
         task.cancel()
+
+    asyncio.run(scenario())
+
+
+def test_owner_approval_pauses_limits_and_can_deny(hub, tmp_path, monkeypatch):
+    if not sandbox.docker_available():
+        monkeypatch.setenv(sandbox.UNSANDBOXED_ENV, "1")
+    monkeypatch.setenv("MESH_SIM_PROFILE", str(ROOT / "sim" / "profiles" / "idle-cpu.json"))
+    monkeypatch.setenv("MESH_TELEMETRY_INTERVAL", "1")
+    monkeypatch.setenv("MESH_APPROVAL_POLL_INTERVAL", "0.05")
+    home = tmp_path / "approval-node"
+    home.mkdir()
+    token = "owner-test-secret"
+    (home / "grant.json").write_text(json.dumps({
+        **DEFAULT_GRANT, "owner": "approver", "require_approval": True, "approval_token": token,
+    }))
+
+    async def wait_for_approval(client, job_id):
+        for _ in range(100):
+            records = (await client.get(f"{hub}/approvals")).json()
+            if matches := [record for record in records
+                           if record["job_id"] == job_id and record["status"] == "pending"]:
+                return matches[0]
+            await asyncio.sleep(0.05)
+        raise AssertionError(f"approval for {job_id} did not appear")
+
+    async def scenario():
+        daemon = NodeDaemon(hub, "approver", home)
+        daemon_task = asyncio.create_task(daemon.run())
+        async with httpx.AsyncClient() as client:
+            page = await client.get(hub)
+            assert page.status_code == 200 and "Pending approvals" in page.text
+            for _ in range(100):
+                nodes = (await client.get(f"{hub}/nodes")).json()
+                if nodes and nodes[0]["online"]:
+                    break
+                await asyncio.sleep(0.05)
+
+            job = manifest_from_dir(ROOT / "jobs/smoke", "python:3.12-slim",
+                                    {"epochs": 1, "sleep": 0}, 60)
+            events = []
+            submission = asyncio.create_task(submit(job, daemon.node_id, hub, on_event=events.append))
+            pending = await wait_for_approval(client, job.job_id)
+            assert not submission.done()
+            assert "token_sha256" not in pending
+            bad = await client.post(f"{hub}/approvals/{pending['approval_id']}/decision", json={
+                "decision": "approved", "token": "wrong",
+            })
+            assert bad.status_code == 401
+            too_high = await client.post(f"{hub}/approvals/{pending['approval_id']}/decision", json={
+                "decision": "approved", "token": token, "limits": {"cpus": job.cpus + 1},
+            })
+            assert too_high.status_code == 422
+            approved = await client.post(f"{hub}/approvals/{pending['approval_id']}/decision", json={
+                "decision": "approved", "token": token,
+                "limits": {"cpus": 0.5, "mem_gb": 0.5, "timeout_s": 30},
+            })
+            assert approved.status_code == 200
+            assert approved.json()["status"] == "approved-with-limits"
+            result = await submission
+            assert result["status"] == "completed"
+            assert result["approval_id"] == pending["approval_id"]
+            assert any("input_required" in event for event in events)
+
+            denied_job = job.model_copy(update={"job_id": "owner-denied"})
+            denied_submission = asyncio.create_task(
+                submit(denied_job, daemon.node_id, hub, on_event=events.append))
+            denied_pending = await wait_for_approval(client, denied_job.job_id)
+            denied = await client.post(f"{hub}/approvals/{denied_pending['approval_id']}/decision", json={
+                "decision": "denied", "token": token, "reason": "Laptop needed for class",
+            })
+            assert denied.status_code == 200
+            denied_result = await denied_submission
+            assert denied_result["status"] == "rejected"
+            assert denied_result["reason"] == "Laptop needed for class"
+        daemon_task.cancel()
 
     asyncio.run(scenario())

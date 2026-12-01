@@ -38,19 +38,19 @@ The only document kept current every week is the README's Capability-to-Code Map
 
     Outcomes: accept / reject(reason) / downsize.
   - [ ] **Post-check:**
-    - [ ] exit status;
-    - [ ] metric sanity (NaN, out of range, too good to be true);
-    - [ ] logged metrics match the artifacts;
-    - [ ] secret and size filter on outputs;
+    - [x] exit status;
+    - [x] metric sanity (NaN, out of range; statistical “too good to be true” detection remains future work);
+    - [x] logged final loss matches `result.json` when present;
+    - [x] secret and size filter on outputs;
     - [ ] actual vs. declared resource use;
-    - [ ] artifact hashes.
+    - [x] artifact hashes.
   - [x] Signs a `VerificationNote` (Ed25519 node key) attached to every RunResult.
   - [ ] Runs on a local Ollama model; falls back to rules-only (and logs it) when Ollama is missing.
   - [ ] Guardian verdicts appear in the web app and in A2A task states (rejected / waiting-for-input).
 - [ ] **Our own web app (no Telegram or Slack bot)**, served by the hub on Cloud Run
   - [ ] Mesh Chat: goal → plan → Start → progress → report.
   - [ ] Sweep view: live curves (SSE), runs table, node map, Guardian and verifier verdicts.
-  - [ ] Approvals inbox: Approve / Deny / Approve-with-limit, which resumes LangGraph `interrupt()`.
+  - [x] Approvals inbox: Approve / Deny / Approve-with-limit resumes the paused A2A job. *(LangGraph pending.)*
   - [ ] Web Push notifications. The app is installable (a PWA, added to the Home Screen on iPhone).
   - [ ] QR device pairing from `mesh join`; approvals signed by the paired device.
   - [ ] My Node page: live load, current job, Pause / Kill switch, limits editor, history, audit log.
@@ -90,7 +90,7 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [ ] Two **physical** laptops plus a GPU or VM node talking through the hub.
   - [x] Agent Cards fetched from the well-known card URL.
   - [x] Streaming status updates.
-  - [ ] Task states used: working, completed, rejected, failed, waiting-for-input.
+  - [x] Task states used: working, completed, rejected, failed, waiting-for-input.
 - [ ] **Planning: each self-correction branch is real code AND triggered at least once in the eval**
   - [ ] NaN / diverging loss → kill the run and record it
   - [ ] GPU out-of-memory → change the config and retry
@@ -100,6 +100,7 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [x] Guardian rejected or asked to downsize → re-assign to another node, or shrink the task
   - [ ] Node load spiked or owner became active → re-balance
 - [ ] **Human approval**
+  - [x] Owner can approve, deny, or reduce resource limits in the token-protected web inbox; execution stays paused meanwhile.
   - [ ] Owner gets a Web Push notification and approves or rejects in the web app on their phone.
   - [ ] Initiator approves the final result before commit.
   - [ ] A rejected approval changes the plan.
@@ -212,14 +213,14 @@ For **each** attack, record:
 - [x] Sandbox: Docker with network off, read-only code, unprivileged `nobody` user, capabilities dropped, process/memory/CPU limits, timeout; refuses to run without Docker
 - [ ] Sandbox tests actually executed with Docker *(currently skipped)*
 - [x] Authentication and integrity: key-derived node ID; signed registration and reports with replay protection; tunnel challenge-response
-- [ ] **Output filtering**: secret scan and size cap on logs and artifacts; LLM actions must match a schema *(planned: wk 4)*
+- [x] **Output filtering**: local secret scan, log redaction, artifact size cap, symlink rejection, and metadata-only artifact reporting
 - [ ] **Rate limiting**: per-sender job submissions at the hub; GPU-hour budget per sweep *(planned: wk 4)*
 - [ ] **Kill switch**: owner `/stop` cancels all jobs on their node *(planned: wk 3–4)*
 - [ ] **Audit log** with each entry hash-chained to the previous one, viewable by both owners *(planned: wk 4)*
 - [ ] **Verifier** reproduction (defends against untrusted nodes) *(planned: wk 4)*
-- [ ] Human approval gates before risky actions *(planned: wk 3)*
+- [x] Human approval gate can be required per node grant; node waits before sandbox execution and enforces reduced limits
 - [ ] Miner / abuse detection (GPU-usage anomaly or allowlist-only entrypoints)
-- [ ] Guardian pre-check (AST scan, LLM injection scan, resource fit) and post-check (metric sanity, secret filter, hashes, signed note)
+- [ ] Guardian pre-check (AST and resource fit complete; local-LLM injection scan pending) and post-check (metric sanity, secret filter, hashes, signed note complete)
 - [ ] Telemetry plausibility: claimed hardware vs. measured throughput, kept as reputation in memory
 - [ ] Approvals signed by the QR-paired device (no one else can approve jobs on your node)
 

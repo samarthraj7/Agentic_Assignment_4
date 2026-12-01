@@ -11,6 +11,8 @@ def check_grant(job: JobManifest, grant: Grant, jobs_today: int, now: float | No
     now = time.time() if now is None else now
     if grant.expires_at is not None and now >= grant.expires_at:
         return False, "grant expired"
+    if grant.require_approval and not grant.approval_token:
+        return False, "grant requires approval but has no approval_token"
     if job.image not in grant.allowed_images:
         return False, f"image {job.image!r} not in owner allowlist"
     if job.timeout_s > grant.max_job_seconds:

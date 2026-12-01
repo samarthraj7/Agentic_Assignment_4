@@ -2,7 +2,7 @@ from pathlib import Path
 
 from node.guardian.precheck import Guardian
 from node.telemetry import load_simulated_profile
-from shared.schemas import JobManifest
+from shared.schemas import JobManifest, MetricEvent, RunResult
 
 ROOT = Path(__file__).parent.parent
 
@@ -45,3 +45,66 @@ def test_guardian_rejects_job_that_exceeds_live_free_memory():
     note = _guardian("busy-cpu.json").precheck(job)
     assert note.verdict == "reject"
     assert "free memory" in note.reason
+
+
+def _result(**updates):
+    result = RunResult(job_id="job1", node_id="node1", status="completed", exit_code=0,
+                       metrics=[MetricEvent(step=1, metrics={"loss": 0.25, "accuracy": 0.8})])
+    return result.model_copy(update=updates)
+
+
+def test_guardian_postcheck_hashes_safe_artifacts(tmp_path):
+    artifact = tmp_path / "result.json"
+    artifact.write_text('{"final_loss": 0.25}')
+
+    outcome = _guardian().postcheck(_result(), tmp_path)
+
+    assert outcome.note.verdict == "pass"
+    assert all(check.passed for check in outcome.note.checks)
+    assert outcome.artifacts[0].path == "result.json"
+    assert len(outcome.artifacts[0].sha256) == 64
+
+
+def test_guardian_postcheck_rejects_nan_and_mismatched_artifact(tmp_path):
+    (tmp_path / "result.json").write_text('{"final_loss": 123}')
+    result = _result(metrics=[MetricEvent(step=1, metrics={"loss": float("nan")})])
+
+    outcome = _guardian().postcheck(result, tmp_path)
+
+    assert outcome.note.verdict == "fail"
+    failed = {check.name for check in outcome.note.checks if not check.passed}
+    assert {"metric-sanity", "metric-artifact-match"} <= failed
+    assert outcome.artifacts == []
+
+
+def test_guardian_postcheck_blocks_secret_and_redacts_log(tmp_path):
+    secret = "sk-abcdefghijklmnopqrstuvwxyz123456"
+    (tmp_path / "debug.txt").write_text(f"token={secret}")
+    result = _result(log_tail=f"debug token={secret}")
+
+    outcome = _guardian().postcheck(result, tmp_path)
+
+    assert outcome.note.verdict == "fail"
+    assert secret not in outcome.sanitized_log_tail
+    assert "[REDACTED]" in outcome.sanitized_log_tail
+    assert outcome.artifacts == []
+
+
+def test_guardian_postcheck_rejects_symlink_output(tmp_path):
+    target = tmp_path / "target.txt"
+    target.write_text("safe")
+    (tmp_path / "link.txt").symlink_to(target)
+
+    outcome = _guardian().postcheck(_result(), tmp_path)
+
+    assert outcome.note.verdict == "fail"
+    size_check = next(check for check in outcome.note.checks if check.name == "output-size")
+    assert "symbolic link" in size_check.detail
+
+
+def test_guardian_postcheck_truncates_oversized_log(tmp_path):
+    outcome = _guardian().postcheck(_result(log_tail="x" * 70_000), tmp_path)
+
+    assert outcome.note.verdict == "fail"
+    assert outcome.sanitized_log_tail.endswith("[TRUNCATED]")
+    assert len(outcome.sanitized_log_tail.encode()) < 66_000

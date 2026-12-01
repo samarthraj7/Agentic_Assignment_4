@@ -82,6 +82,8 @@ class Grant(BaseModel):
     max_jobs_per_day: int = 50
     allowed_hours: tuple[int, int] | None = None  # local hours [start, end); None = any time
     expires_at: float | None = None  # unix ts
+    require_approval: bool = False
+    approval_token: str = Field(default="", min_length=0, repr=False)
 
 
 class JobManifest(BaseModel):
@@ -144,14 +146,52 @@ class VerificationNote(BaseModel):
         return payload
 
 
+class ArtifactInfo(BaseModel):
+    """Safe artifact metadata returned to the hub; file contents remain on the node."""
+    path: str
+    size_bytes: int = Field(ge=0)
+    sha256: str
+
+
+class ApprovalLimits(BaseModel):
+    """Owner-selected ceilings. Missing fields preserve the submitted value."""
+    cpus: float | None = Field(default=None, gt=0)
+    mem_gb: float | None = Field(default=None, gt=0)
+    timeout_s: int | None = Field(default=None, gt=0)
+
+
+class ApprovalRequest(BaseModel):
+    approval_id: str
+    job_id: str
+    node_id: str
+    node_name: str
+    image: str
+    cpus: float
+    mem_gb: float
+    timeout_s: int
+    code_sha256: str
+    status: Literal["pending", "approved", "approved-with-limits", "denied"] = "pending"
+    reason: str = ""
+    limits: ApprovalLimits = Field(default_factory=ApprovalLimits)
+    created_at: float = Field(default_factory=time.time)
+    expires_at: float
+    decided_at: float | None = None
+    token_sha256: str = Field(default="", repr=False)
+
+    def public_dump(self) -> dict:
+        return self.model_dump(exclude={"token_sha256"})
+
+
 class RunResult(BaseModel):
     job_id: str
     node_id: str
     status: Literal["completed", "failed", "rejected", "timeout", "input-required"]
     exit_code: int | None = None
-    metrics: list[MetricEvent] = []
+    metrics: list[MetricEvent] = Field(default_factory=list)
     duration_s: float = 0.0
     log_tail: str = ""
     reason: str = ""
     sandbox: Literal["docker", "unsandboxed-dev", "none"] = "none"
+    approval_id: str | None = None
+    artifacts: list[ArtifactInfo] = Field(default_factory=list)
     verification_notes: list[VerificationNote] = Field(default_factory=list)
