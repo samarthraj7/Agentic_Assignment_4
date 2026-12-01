@@ -23,15 +23,15 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [ ] Planner gives every task a `TaskProfile`: needs_gpu, est_ram_gb, est_compute, parallel.
   - [ ] Node sends **live telemetry** every ~5 s: cpu %, free RAM, GPU util, free VRAM, on_battery, owner_active, running jobs.
   - [ ] Scheduler fit score = hard rules (GPU / RAM / grant / hours) × speed × availability × reliability.
-  - [ ] GPU tasks land on GPU nodes; small tasks on idle CPU nodes; **no new work on a machine whose owner is busy**.
+  - [x] GPU tasks land on GPU nodes; small tasks on idle CPU nodes; **no new work on a machine whose owner is busy**.
   - [ ] Re-balances mid-sweep when a node's load spikes or the owner becomes active (pause, or migrate from checkpoint).
   - [ ] Sweep view shows *why* each task went to each node (fit-score breakdown).
   - [ ] Measured: makespan and utilisation vs. round-robin assignment.
 - [ ] **Guardian agent on every device: verifies before and after each task**
   - [ ] **Pre-check:**
-    - [ ] grant;
-    - [ ] resource fit vs. live load;
-    - [ ] AST scan for disallowed imports and calls (`socket`, `subprocess`, `os.system`, `ctypes` …);
+    - [x] grant;
+    - [x] resource fit vs. live load;
+    - [x] AST scan for disallowed imports and calls (`socket`, `subprocess`, `os.system`, `ctypes` …);
     - [ ] local-LLM injection scan of code comments and text;
     - [ ] dataset present;
     - [ ] runtime estimate.
@@ -44,7 +44,7 @@ The only document kept current every week is the README's Capability-to-Code Map
     - [ ] secret and size filter on outputs;
     - [ ] actual vs. declared resource use;
     - [ ] artifact hashes.
-  - [ ] Signs a `VerificationNote` (Ed25519 node key) attached to every RunResult.
+  - [x] Signs a `VerificationNote` (Ed25519 node key) attached to every RunResult.
   - [ ] Runs on a local Ollama model; falls back to rules-only (and logs it) when Ollama is missing.
   - [ ] Guardian verdicts appear in the web app and in A2A task states (rejected / waiting-for-input).
 - [ ] **Our own web app (no Telegram or Slack bot)**, served by the hub on Cloud Run
@@ -56,7 +56,7 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [ ] My Node page: live load, current job, Pause / Kill switch, limits editor, history, audit log.
   - [ ] Reports page.
 - [ ] **Testing tools**
-  - [ ] `mesh-sim`: N real node daemons with simulated hardware.
+  - [x] `mesh-sim`: N real node daemons with simulated hardware.
     - [ ] Behaviours: healthy, slow, busy-owner, sleeps-at-40%, crashes, oom-on-big-batch, rogue, offline-then-back.
     - [ ] YAML scenarios that produce pass/fail plus metrics.
   - [ ] `mesh doctor`: Docker, hub reachability, grant, clock skew, Ollama, GPU visibility.
@@ -65,10 +65,10 @@ The only document kept current every week is the README's Capability-to-Code Map
 ---
 
 ## 0. Hard caps (each one alone limits that criterion to 50%). Check these first
-- [ ] **Original app.** Not an extension, rebadge or continuation of A3. (Originality ≤ 10/20 otherwise)
+- [x] **Original app.** Not an extension, rebadge or continuation of A3. (Originality ≤ 10/20 otherwise)
 - [ ] **≥3 real prompt-injection attacks**, each with an execution trace and a mitigation. (Evaluation ≤ 7.5/15 otherwise)
 - [ ] **Slide deck has ≥10 slides** covering all 5 required topics. (Presentation ≤ 7.5/15 otherwise)
-- [ ] **Guardrails enforced in code or by architecture**, not by prompt rules. (Safety evidence)
+- [x] **Guardrails enforced in code or by architecture**, not by prompt rules. (Safety evidence)
 - [ ] **PROCESS_LOG for EACH person** (200–300 words, individual). A missing log costs that person 10 points.
 
 ---
@@ -88,8 +88,8 @@ The only document kept current every week is the README's Capability-to-Code Map
 ### Depth checks per feature (the bar: "works end-to-end", not "demonstrated once")
 - [ ] **A2A**
   - [ ] Two **physical** laptops plus a GPU or VM node talking through the hub.
-  - [ ] Agent Cards fetched from the well-known card URL.
-  - [ ] Streaming status updates.
+  - [x] Agent Cards fetched from the well-known card URL.
+  - [x] Streaming status updates.
   - [ ] Task states used: working, completed, rejected, failed, waiting-for-input.
 - [ ] **Planning: each self-correction branch is real code AND triggered at least once in the eval**
   - [ ] NaN / diverging loss → kill the run and record it
@@ -97,7 +97,7 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [ ] Best result at the edge of the search range → widen the range
   - [ ] Node lost or asleep → resume from checkpoint on another node
   - [ ] Verification failed → run more seeds, or reject
-  - [ ] Guardian rejected or asked to downsize → re-assign to another node, or shrink the task
+  - [x] Guardian rejected or asked to downsize → re-assign to another node, or shrink the task
   - [ ] Node load spiked or owner became active → re-balance
 - [ ] **Human approval**
   - [ ] Owner gets a Web Push notification and approves or rejects in the web app on their phone.
@@ -144,7 +144,7 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [ ] Verifier re-runs on *different* hardware (untrusted nodes, results differ slightly between machines)
   - [ ] Local model for monitoring, cloud model for planning (frequent and private vs. rare and hard)
 - [ ] **Prior work** section: Ray, SLURM, W&B Sweeps, Optuna, BOINC (volunteer-computing result checking) → what's different here
-- [ ] The coordinator has real decision branches (not a tutorial-style fixed chain)
+- [x] The coordinator has real decision branches (not a tutorial-style fixed chain)
 - [ ] **Team scope evidence**: two subsystems (coordinator, and machine network/trust), integrated at `shared/schemas.py` over A2A
 - [ ] Each person presents their own subsystem in the video and slides
 

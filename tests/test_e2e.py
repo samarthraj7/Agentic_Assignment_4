@@ -15,8 +15,8 @@ from hub.app import create_app
 from hub.ledger import SqliteLedger
 from node.daemon import NodeDaemon
 from node.executor import sandbox
-from shared.schemas import TaskProfile
-from shared.signing import load_or_create_key, node_id_for, public_b64, sign
+from shared.schemas import TaskProfile, VerificationNote
+from shared.signing import load_or_create_key, node_id_for, public_b64, sign, verify
 
 ROOT = Path(__file__).parent.parent
 
@@ -93,9 +93,52 @@ def test_job_end_to_end_over_a2a_relay(hub, tmp_path, monkeypatch):
             bad = job.model_copy(update={"image": "evil/miner", "job_id": "bad1"})
             rejected = await submit(bad, daemon.node_id, hub, on_event=events.append)
             assert rejected["status"] == "rejected" and "allowlist" in rejected["reason"]
+            grant_note = VerificationNote.model_validate(rejected["verification_notes"][0])
+            assert grant_note.checks[0].name == "owner-grant" and not grant_note.checks[0].passed
+            assert verify(daemon.pub, grant_note.signing_payload(), grant_note.signature)
+
+            malicious = job.model_copy(update={
+                "job_id": "bad-code", "files": {"train.py": "import socket\nprint(socket)"},
+            })
+            guarded = await submit(malicious, daemon.node_id, hub, on_event=events.append)
+            assert guarded["status"] == "rejected" and "static code scan" in guarded["reason"]
+            note = VerificationNote.model_validate(guarded["verification_notes"][0])
+            assert note.verdict == "reject" and verify(daemon.pub, note.signing_payload(), note.signature)
 
             runs = (await h.get(f"{hub}/runs")).json()
             assert {r["status"] for r in runs} == {"completed", "rejected"}
+        task.cancel()
+
+    asyncio.run(scenario())
+
+
+def test_guardian_downsize_is_retried_by_coordinator(hub, tmp_path, monkeypatch):
+    if not sandbox.docker_available():
+        monkeypatch.setenv(sandbox.UNSANDBOXED_ENV, "1")
+    monkeypatch.setenv("MESH_SIM_PROFILE", str(ROOT / "sim" / "profiles" / "oom-cpu.json"))
+    monkeypatch.setenv("MESH_TELEMETRY_INTERVAL", "1")
+
+    async def scenario():
+        daemon = NodeDaemon(hub, "oom-node", tmp_path / "oom-node")
+        task = asyncio.create_task(daemon.run())
+        async with httpx.AsyncClient() as client:
+            for _ in range(100):
+                nodes = (await client.get(f"{hub}/nodes")).json()
+                if nodes and nodes[0]["online"] and nodes[0].get("telemetry"):
+                    break
+                await asyncio.sleep(0.1)
+
+        base = manifest_from_dir(ROOT / "jobs/smoke", "python:3.12-slim", {}, 60)
+        events = []
+        outcome = await run_sweep(base, [{"batch_size": 512, "epochs": 1, "sleep": 0}],
+                                  TaskProfile(), hub, on_event=events.append)
+        assert outcome.status == "completed"
+        assert [run.status for run in outcome.runs] == ["input-required", "completed"]
+        assert outcome.corrections[0].original_params["batch_size"] == 512
+        assert outcome.corrections[0].corrected_params["batch_size"] == 64
+        assert any("correction:" in event for event in events)
+        first_note = outcome.runs[0].verification_notes[0]
+        assert verify(daemon.pub, first_note.signing_payload(), first_note.signature)
         task.cancel()
 
     asyncio.run(scenario())

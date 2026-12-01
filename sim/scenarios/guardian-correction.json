@@ -1,0 +1,5 @@
+{
+  "nodes": [
+    {"name": "oom-cpu", "profile": "../profiles/oom-cpu.json"}
+  ]
+}

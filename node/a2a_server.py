@@ -17,16 +17,20 @@ from pydantic import ValidationError
 from starlette.applications import Starlette
 
 from node.executor import sandbox
+from node.guardian import Guardian
 from node.policy.grants import check_grant
-from shared.schemas import Grant, JobManifest, RunResult
+from shared.schemas import GuardianCheck, Grant, JobManifest, RunResult, VerificationNote
 
 RPC_PATH = "/a2a"
 ReportFn = Callable[[RunResult], Awaitable[None]]
+SignNoteFn = Callable[[VerificationNote], VerificationNote]
 
 
 class MeshNodeExecutor(AgentExecutor):
-    def __init__(self, node_id: str, grant: Grant, report: ReportFn | None = None):
+    def __init__(self, node_id: str, grant: Grant, report: ReportFn | None = None,
+                 guardian: Guardian | None = None, sign_note: SignNoteFn | None = None):
         self.node_id, self.grant, self.report = node_id, grant, report
+        self.guardian, self.sign_note = guardian, sign_note
         self._day, self._jobs_today = date.today(), 0
 
     def _count_job(self) -> int:
@@ -53,10 +57,35 @@ class MeshNodeExecutor(AgentExecutor):
 
         allowed, reason = check_grant(job, self.grant, self._count_job())
         if not allowed:
-            result = RunResult(job_id=job.job_id, node_id=self.node_id, status="rejected", reason=reason)
+            note = VerificationNote(
+                job_id=job.job_id, node_id=self.node_id, stage="pre", verdict="reject", reason=reason,
+                checks=[GuardianCheck(name="owner-grant", passed=False, detail=reason)],
+            )
+            if self.sign_note:
+                note = self.sign_note(note)
+            result = RunResult(job_id=job.job_id, node_id=self.node_id, status="rejected", reason=reason,
+                               verification_notes=[note])
             await self._report(result)
             await say(TaskState.TASK_STATE_REJECTED, f"rejected by owner grant: {reason}", result.model_dump())
             return
+
+        if self.guardian:
+            note = self.guardian.precheck(job)
+            note = note.model_copy(update={
+                "checks": [GuardianCheck(name="owner-grant", passed=True, detail="owner grant allows job"),
+                           *note.checks],
+            })
+            if self.sign_note:
+                note = self.sign_note(note)
+            if note.verdict in ("reject", "downsize"):
+                status = "input-required" if note.verdict == "downsize" else "rejected"
+                result = RunResult(job_id=job.job_id, node_id=self.node_id, status=status,
+                                   reason=note.reason, verification_notes=[note])
+                await self._report(result)
+                state = (TaskState.TASK_STATE_INPUT_REQUIRED if note.verdict == "downsize"
+                         else TaskState.TASK_STATE_REJECTED)
+                await say(state, f"Guardian {note.verdict}: {note.reason}", result.model_dump())
+                return
         self._jobs_today += 1
 
         await say(TaskState.TASK_STATE_WORKING, f"job {job.job_id} accepted on node {self.node_id}")
@@ -68,6 +97,8 @@ class MeshNodeExecutor(AgentExecutor):
                 say(TaskState.TASK_STATE_WORKING, "metric", {"metric": m.model_dump()}), loop))
 
         result = await asyncio.to_thread(sandbox.run_job, job, self.node_id, on_metric)
+        if self.guardian:
+            result = result.model_copy(update={"verification_notes": [note]})
         await asyncio.gather(*(asyncio.wrap_future(f) for f in pending))  # metrics before terminal event
         await self._report(result)
         await updater.add_artifact([new_data_part(result.model_dump())], name="run_result")

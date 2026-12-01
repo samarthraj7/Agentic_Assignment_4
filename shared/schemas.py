@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import time
 import uuid
 from typing import Literal
 
@@ -51,6 +52,7 @@ class SimulatedNodeProfile(BaseModel):
     capabilities: NodeCapabilities
     telemetry: Telemetry
     behavior: Literal["healthy", "slow", "busy-owner", "oom-on-big-batch", "crash"] = "healthy"
+    max_batch_size: int | None = Field(default=None, ge=1)
 
 
 class FitScore(BaseModel):
@@ -114,13 +116,42 @@ class MetricEvent(BaseModel):
     metrics: dict[str, float]
 
 
+class GuardianCheck(BaseModel):
+    name: str
+    passed: bool
+    detail: str
+
+
+class VerificationNote(BaseModel):
+    job_id: str
+    node_id: str
+    stage: Literal["pre", "post"]
+    verdict: Literal["accept", "reject", "downsize", "pass", "fail"]
+    checks: list[GuardianCheck] = Field(default_factory=list)
+    reason: str = ""
+    suggested_params: dict[str, float | int | str | bool] = Field(default_factory=dict)
+    created_at: float = Field(default_factory=time.time)
+    signature: str = ""
+
+    def signing_payload(self) -> dict:
+        payload = self.model_dump(exclude={"signature"})
+        # A2A data parts use protobuf Value, which round-trips JSON numbers as doubles. Normalize
+        # numeric suggestions before signing so 64 and 64.0 verify identically across the wire.
+        payload["suggested_params"] = {
+            key: float(value) if type(value) in (int, float) else value
+            for key, value in payload["suggested_params"].items()
+        }
+        return payload
+
+
 class RunResult(BaseModel):
     job_id: str
     node_id: str
-    status: Literal["completed", "failed", "rejected", "timeout"]
+    status: Literal["completed", "failed", "rejected", "timeout", "input-required"]
     exit_code: int | None = None
     metrics: list[MetricEvent] = []
     duration_s: float = 0.0
     log_tail: str = ""
     reason: str = ""
     sandbox: Literal["docker", "unsandboxed-dev", "none"] = "none"
+    verification_notes: list[VerificationNote] = Field(default_factory=list)

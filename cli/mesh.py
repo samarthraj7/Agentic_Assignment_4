@@ -62,7 +62,7 @@ async def submit(job: JobManifest, node_id: str, hub: str = HUB, on_event=print)
                     on_event(f"  step {int(m['step'])}: " + ", ".join(f"{k}={v:.4g}" for k, v in m["metrics"].items()))
                 else:
                     on_event(f"[{TaskState.Name(st.state).removeprefix('TASK_STATE_').lower()}] {text}")
-                    if data and st.state == TaskState.TASK_STATE_REJECTED:
+                    if data and st.state in (TaskState.TASK_STATE_REJECTED, TaskState.TASK_STATE_INPUT_REQUIRED):
                         result = data[0]
             elif ev.HasField("artifact_update"):
                 result = get_data_parts(ev.artifact_update.artifact.parts)[0]

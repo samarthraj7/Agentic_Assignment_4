@@ -22,8 +22,9 @@ from google.protobuf.json_format import MessageToDict
 
 from node.a2a_server import RPC_PATH, MeshNodeExecutor, build_app
 from node.agent_card import build_agent_card, detect_capabilities
+from node.guardian import Guardian
 from node.telemetry import collect_telemetry, load_simulated_profile
-from shared.schemas import Grant, RunResult, Telemetry
+from shared.schemas import Grant, RunResult, Telemetry, VerificationNote
 from shared.signing import load_or_create_key, node_id_for, public_b64, sign
 
 log = logging.getLogger("mesh.node")
@@ -132,7 +133,17 @@ class NodeDaemon:
                     await telemetry_task
 
     async def run(self) -> None:
-        executor = MeshNodeExecutor(self.node_id, self.grant, report=self.report)
+        guardian = Guardian(
+            self.node_id, self.caps,
+            telemetry=lambda: collect_telemetry(self.caps, self.simulated),
+            simulated=self.simulated,
+        )
+
+        def sign_note(note: VerificationNote) -> VerificationNote:
+            return note.model_copy(update={"signature": sign(self.key, note.signing_payload())})
+
+        executor = MeshNodeExecutor(self.node_id, self.grant, report=self.report,
+                                    guardian=guardian, sign_note=sign_note)
         server = uvicorn.Server(uvicorn.Config(build_app(self.card, executor), host="127.0.0.1",
                                                port=self.local_port, log_level="warning"))
         serve = asyncio.create_task(server.serve())

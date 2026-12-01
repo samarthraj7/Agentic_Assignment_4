@@ -28,6 +28,16 @@ class SweepOutcome(BaseModel):
     status: str
     assignments: list[SweepAssignment] = Field(default_factory=list)
     runs: list[RunResult] = Field(default_factory=list)
+    corrections: list["CorrectionEvent"] = Field(default_factory=list)
+
+
+class CorrectionEvent(BaseModel):
+    original_job_id: str
+    retry_job_id: str
+    node_id: str
+    reason: str
+    original_params: dict[str, float | int | str | bool]
+    corrected_params: dict[str, float | int | str | bool]
 
 
 async def _get_nodes(hub: str) -> list[dict]:
@@ -69,16 +79,9 @@ async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfil
     # Lazy import avoids coupling the pure planning module to the CLI at import time.
     from cli.mesh import submit
 
-    async def dispatch(assignment: SweepAssignment) -> RunResult:
-        if not assignment.node_id:
-            on_event(f"[{assignment.job_id}] unscheduled: {assignment.reason}")
-            return RunResult(job_id=assignment.job_id, node_id="", status="rejected",
-                             reason=f"scheduler found no eligible node: {assignment.reason}")
-        job = base_job.model_copy(update={
-            "job_id": assignment.job_id,
-            "params": {**base_job.params, **assignment.params},
-        })
-        on_event(f"[{job.job_id}] assigned to {assignment.node_name} (fit={assignment.fit_score:g})")
+    corrections: list[CorrectionEvent] = []
+
+    async def send_attempt(job: JobManifest, assignment: SweepAssignment) -> RunResult:
         try:
             result = await submit(
                 job, assignment.node_id, hub,
@@ -86,13 +89,46 @@ async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfil
             )
             if result:
                 return RunResult.model_validate(result)
-            return RunResult(job_id=job.job_id, node_id=assignment.node_id, status="failed",
+            return RunResult(job_id=job.job_id, node_id=assignment.node_id or "", status="failed",
                              reason="node returned no RunResult")
         except Exception as exc:
-            return RunResult(job_id=job.job_id, node_id=assignment.node_id, status="failed",
+            return RunResult(job_id=job.job_id, node_id=assignment.node_id or "", status="failed",
                              reason=f"dispatch failed: {type(exc).__name__}: {exc}")
 
-    runs = list(await asyncio.gather(*(dispatch(assignment) for assignment in assignments)))
-    completed = sum(run.status == "completed" for run in runs)
-    status = "completed" if completed == len(runs) else ("partial" if completed else "failed")
-    return SweepOutcome(sweep_id=sweep_id, status=status, assignments=assignments, runs=runs)
+    async def dispatch(assignment: SweepAssignment) -> tuple[list[RunResult], RunResult]:
+        if not assignment.node_id:
+            on_event(f"[{assignment.job_id}] unscheduled: {assignment.reason}")
+            result = RunResult(job_id=assignment.job_id, node_id="", status="rejected",
+                               reason=f"scheduler found no eligible node: {assignment.reason}")
+            return [result], result
+        job = base_job.model_copy(update={
+            "job_id": assignment.job_id,
+            "params": {**base_job.params, **assignment.params},
+        })
+        on_event(f"[{job.job_id}] assigned to {assignment.node_name} (fit={assignment.fit_score:g})")
+        first = await send_attempt(job, assignment)
+        attempts = [first]
+        if first.status == "input-required" and first.verification_notes:
+            note = first.verification_notes[-1]
+            if note.verdict == "downsize" and note.suggested_params:
+                corrected_params = {**job.params, **note.suggested_params}
+                retry = job.model_copy(update={"job_id": f"{job.job_id}-r1", "params": corrected_params})
+                correction = CorrectionEvent(
+                    original_job_id=job.job_id, retry_job_id=retry.job_id, node_id=assignment.node_id,
+                    reason=note.reason, original_params=job.params, corrected_params=corrected_params,
+                )
+                corrections.append(correction)
+                on_event(f"[{job.job_id}] correction: {note.reason}; retrying as {retry.job_id} "
+                         f"with {note.suggested_params}")
+                final = await send_attempt(retry, assignment)
+                attempts.append(final)
+                return attempts, final
+        return attempts, first
+
+    dispatched = list(await asyncio.gather(*(dispatch(assignment) for assignment in assignments)))
+    runs = [attempt for attempts, _ in dispatched for attempt in attempts]
+    final_runs = [final for _, final in dispatched]
+    completed = sum(run.status == "completed" for run in final_runs)
+    status = "completed" if completed == len(final_runs) else ("partial" if completed else "failed")
+    return SweepOutcome(sweep_id=sweep_id, status=status, assignments=assignments,
+                        runs=runs, corrections=corrections)
