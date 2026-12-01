@@ -1,4 +1,4 @@
-"""Coordinator skeleton: plan assignments, dispatch A2A jobs concurrently, collect results."""
+"""Coordinator: plan assignments, dispatch A2A jobs concurrently, adapt (self-correct), verify, collect."""
 from __future__ import annotations
 
 import asyncio
@@ -6,11 +6,13 @@ import math
 import time
 import uuid
 from collections.abc import Callable
+from typing import Literal
 
 import httpx
 from pydantic import BaseModel, Field
 
-from coordinator.scheduler import choose_nodes_for_sweep
+from coordinator.adapt import LOST_PREFIX, DivergenceMonitor, is_node_lost, lower_lr, propose_widening
+from coordinator.scheduler import choose_node, choose_nodes_for_sweep
 from coordinator.verify import Objective, VerificationResult, rank, verify_run
 from shared.schemas import JobManifest, RunResult, TaskProfile
 
@@ -38,6 +40,7 @@ class SweepOutcome(BaseModel):
 
 
 class CorrectionEvent(BaseModel):
+    kind: Literal["downsize", "reassign", "diverged", "widen"] = "downsize"
     original_job_id: str
     retry_job_id: str
     node_id: str
@@ -89,10 +92,10 @@ async def _get_nodes(hub: str) -> list[dict]:
 
 
 def plan_sweep(sweep_id: str, configs: list[dict], task: TaskProfile,
-               nodes: list[dict]) -> list[SweepAssignment]:
+               nodes: list[dict], start: int = 1) -> list[SweepAssignment]:
     decisions = choose_nodes_for_sweep([task] * len(configs), nodes)
     assignments: list[SweepAssignment] = []
-    for index, (params, decision) in enumerate(zip(configs, decisions, strict=True), start=1):
+    for index, (params, decision) in enumerate(zip(configs, decisions, strict=True), start=start):
         winner = next((c for c in decision.candidates if c.node_id == decision.selected_node_id), None)
         if winner:
             reason = (f"score={winner.score:g} from speed={winner.speed:g}, "
@@ -114,9 +117,19 @@ def plan_sweep(sweep_id: str, configs: list[dict], task: TaskProfile,
 
 async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfile,
                     hub: str, on_event: EventFn = print, objective: Objective | None = None,
-                    verify_top_k: int = 1, rel_tol: float = 0.05) -> SweepOutcome:
+                    verify_top_k: int = 1, rel_tol: float = 0.05, max_rounds: int = 1,
+                    divergence_factor: float = 5.0, search_keys: list[str] | None = None) -> SweepOutcome:
+    """Plan → dispatch → monitor/adapt → (widen and repeat) → cross-node verify.
+
+    Self-correction branches, each recorded as a CorrectionEvent and shown on the dashboard:
+      downsize  Guardian says the batch is too big for the node → retry with its suggested params
+      reassign  the node vanished mid-run (lid closed, crash) → re-run on another eligible node
+      diverged  loss went NaN or blew up → abort mid-run (A2A cancel) and retry with half the lr
+      widen     best config sits at the edge of the searched range → another round one step beyond it
+    """
     if not configs:
         raise ValueError("a sweep requires at least one configuration")
+    objective = objective or Objective()
     sweep_id = uuid.uuid4().hex[:8]
     nodes = await _get_nodes(hub)
     assignments = plan_sweep(sweep_id, configs, task, nodes)
@@ -134,22 +147,40 @@ async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfil
 
     corrections: list[CorrectionEvent] = []
     params_by_job: dict[str, dict] = {}  # final params actually run, including corrected retries
+    monitor_on = objective.mode == "min"  # divergence = a minimised metric blowing up
 
-    async def send_attempt(job: JobManifest, assignment: SweepAssignment) -> RunResult:
+    async def send_attempt(job: JobManifest, assignment: SweepAssignment, monitor: bool = False) -> RunResult:
         params_by_job[job.job_id] = job.params
+        watch = DivergenceMonitor(objective.metric, divergence_factor) if monitor and monitor_on else None
         try:
             result = await submit(
                 job, assignment.node_id, hub,
                 on_event=lambda event: on_event(f"[{job.job_id}@{assignment.node_name}] {event}"),
                 on_update=lambda update: reporter.event({**update, "node_name": assignment.node_name}),
+                abort_if=watch.check if watch else None,
             )
             if result:
                 return RunResult.model_validate(result)
             return RunResult(job_id=job.job_id, node_id=assignment.node_id or "", status="failed",
-                             reason="node returned no RunResult")
+                             reason=f"{LOST_PREFIX} stream ended without a RunResult")
         except Exception as exc:
             return RunResult(job_id=job.job_id, node_id=assignment.node_id or "", status="failed",
-                             reason=f"dispatch failed: {type(exc).__name__}: {exc}")
+                             reason=f"{LOST_PREFIX} dispatch failed: {type(exc).__name__}: {exc}")
+
+    async def correct(kind: str, job: JobManifest, assignment: SweepAssignment, reason: str,
+                      params: dict, suffix: str, new_assignment: SweepAssignment | None = None
+                      ) -> tuple[JobManifest, SweepAssignment, RunResult]:
+        retry = job.model_copy(update={"job_id": f"{job.job_id}-{suffix}", "params": params})
+        target = (new_assignment or assignment).model_copy(update={"job_id": retry.job_id, "params": params})
+        correction = CorrectionEvent(kind=kind, original_job_id=job.job_id, retry_job_id=retry.job_id,
+                                     node_id=target.node_id or "", reason=reason,
+                                     original_params=job.params, corrected_params=params)
+        corrections.append(correction)
+        await reporter.event({"type": "correction", **correction.model_dump()})
+        if new_assignment:
+            await reporter.event({"type": "assignment", **target.model_dump()})
+        on_event(f"[{job.job_id}] correction: {kind}: {reason}; retrying as {retry.job_id} on {target.node_name}")
+        return retry, target, await send_attempt(retry, target, monitor=True)
 
     async def dispatch(assignment: SweepAssignment) -> tuple[list[RunResult], RunResult]:
         if not assignment.node_id:
@@ -165,34 +196,70 @@ async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfil
         })
         on_event(f"[{job.job_id}] assigned to {assignment.node_name} (fit={assignment.fit_score:g})")
         await reporter.event({"type": "assignment", **assignment.model_dump()})
-        first = await send_attempt(job, assignment)
-        attempts = [first]
-        if first.status == "input-required" and first.verification_notes:
-            note = first.verification_notes[-1]
-            if note.verdict == "downsize" and note.suggested_params:
-                corrected_params = {**job.params, **note.suggested_params}
-                retry = job.model_copy(update={"job_id": f"{job.job_id}-r1", "params": corrected_params})
-                correction = CorrectionEvent(
-                    original_job_id=job.job_id, retry_job_id=retry.job_id, node_id=assignment.node_id,
-                    reason=note.reason, original_params=job.params, corrected_params=corrected_params,
-                )
-                corrections.append(correction)
-                await reporter.event({"type": "correction", **correction.model_dump()})
-                on_event(f"[{job.job_id}] correction: {note.reason}; retrying as {retry.job_id} "
-                         f"with {note.suggested_params}")
-                final = await send_attempt(retry, assignment)
-                attempts.append(final)
-                return attempts, final
-        return attempts, first
+        final = await send_attempt(job, assignment, monitor=True)
+        attempts = [final]
 
-    dispatched = list(await asyncio.gather(*(dispatch(assignment) for assignment in assignments)))
-    runs = [attempt for attempts, _ in dispatched for attempt in attempts]
-    final_runs = [final for _, final in dispatched]
+        note = final.verification_notes[-1] if final.verification_notes else None
+        if final.status == "input-required" and note and note.verdict == "downsize" and note.suggested_params:
+            job, assignment, final = await correct("downsize", job, assignment, note.reason,
+                                                   {**job.params, **note.suggested_params}, "r1")
+            attempts.append(final)
+
+        if final.status == "failed" and is_node_lost(final.reason):
+            fresh = [n for n in await _get_nodes(hub) if n["node_id"] != assignment.node_id]
+            decision = choose_node(task, fresh)
+            if decision.selected_node_id:
+                moved = assignment.model_copy(update={
+                    "node_id": decision.selected_node_id, "node_name": decision.selected_node_name,
+                    "reason": f"re-assigned: {assignment.node_name} was lost mid-run"})
+                job, assignment, final = await correct(
+                    "reassign", job, assignment, f"{assignment.node_name} lost ({final.reason})",
+                    job.params, "m1", new_assignment=moved)
+                attempts.append(final)
+
+        if final.status == "failed" and final.reason.startswith("aborted by coordinator") \
+                and (slower := lower_lr(job.params)):
+            job, assignment, final = await correct("diverged", job, assignment,
+                                                   final.reason.removeprefix("aborted by coordinator: "),
+                                                   slower, "d1")
+            attempts.append(final)
+        return attempts, final
+
+    runs: list[RunResult] = []
+    final_runs: list[RunResult] = []
+    tried = [dict(c) for c in configs]
+    round_assignments = assignments
+    for round_no in range(1, max(1, max_rounds) + 1):
+        dispatched = list(await asyncio.gather(*(dispatch(a) for a in round_assignments)))
+        runs += [attempt for attempts, _ in dispatched for attempt in attempts]
+        final_runs += [final for _, final in dispatched]
+        if round_no == max_rounds:
+            break
+        ranked = rank(final_runs, objective)
+        if not ranked:
+            break
+        best_run = ranked[0]
+        proposals = propose_widening(tried, params_by_job[best_run.job_id], keys=search_keys)
+        if not proposals:
+            on_event(f"round {round_no}: best is inside the searched range; no widening needed")
+            break
+        fresh = await _get_nodes(hub)
+        round_assignments = plan_sweep(sweep_id, [cfg for _, cfg in proposals], task, fresh,
+                                       start=len(assignments) + 1)
+        for (reason, cfg), new in zip(proposals, round_assignments):
+            correction = CorrectionEvent(kind="widen", original_job_id=best_run.job_id, retry_job_id=new.job_id,
+                                         node_id=new.node_id or "", reason=reason,
+                                         original_params=params_by_job[best_run.job_id], corrected_params=cfg)
+            corrections.append(correction)
+            await reporter.event({"type": "correction", **correction.model_dump()})
+            on_event(f"round {round_no + 1}: {reason}")
+        assignments += round_assignments
+        tried += [cfg for _, cfg in proposals]
+
     completed = sum(run.status == "completed" for run in final_runs)
     status = "completed" if completed == len(final_runs) else ("partial" if completed else "failed")
 
     # Cross-node verification of the top-k completed results on different hardware.
-    objective = objective or Objective()
     verifications: list[VerificationResult] = []
     candidates = rank(final_runs, objective)[:max(0, verify_top_k)]
     if candidates:

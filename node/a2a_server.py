@@ -3,6 +3,7 @@ streams METRIC events as `working` status updates, and returns the RunResult as 
 from __future__ import annotations
 
 import asyncio
+import threading
 from collections.abc import Awaitable, Callable
 from datetime import date
 
@@ -42,6 +43,7 @@ class MeshNodeExecutor(AgentExecutor):
                  request_approval: ApprovalFn | None = None):
         self.node_id, self.grant, self.report = node_id, grant, report
         self.guardian, self.sign_note = guardian, sign_note
+        self._stops: dict[str, threading.Event] = {}
         self.request_approval = request_approval
         self._day, self._jobs_today = date.today(), 0
 
@@ -139,7 +141,14 @@ class MeshNodeExecutor(AgentExecutor):
                 say(TaskState.TASK_STATE_WORKING, "metric", {"metric": m.model_dump()}), loop))
 
         postcheck = self.guardian.postcheck if self.guardian else None
-        result = await asyncio.to_thread(sandbox.run_job, job, self.node_id, on_metric, postcheck)
+        stop = self._stops[task.id] = threading.Event()
+        try:
+            result = await asyncio.to_thread(sandbox.run_job, job, self.node_id, on_metric, postcheck, stop)
+        except asyncio.CancelledError:
+            stop.set()  # A2A cancel: kill the container, not just this coroutine
+            raise
+        finally:
+            self._stops.pop(task.id, None)
         if self.guardian:
             post_notes = result.verification_notes
             if self.sign_note:
@@ -165,7 +174,10 @@ class MeshNodeExecutor(AgentExecutor):
             await self.report(result)
 
     async def cancel(self, context: RequestContext, event_queue: EventQueue) -> None:
-        raise NotImplementedError("cancellation lands with the kill switch (week 4)")
+        if (stop := self._stops.get(context.task_id)) is not None:
+            stop.set()
+        await TaskUpdater(event_queue, context.task_id, context.context_id).cancel()
+
 
 
 def build_app(card: AgentCard, executor: MeshNodeExecutor) -> Starlette:

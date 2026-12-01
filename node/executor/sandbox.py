@@ -77,17 +77,33 @@ def docker_available() -> bool:
 
 
 def run_job(job: JobManifest, node_id: str, on_metric: OnMetric | None = None,
-            postcheck: Postcheck | None = None) -> RunResult:
+            postcheck: Postcheck | None = None, stop: threading.Event | None = None) -> RunResult:
+    """`stop` lets the caller cancel a running job (A2A cancel); the process/container is killed."""
     if docker_available():
-        return _run_docker(job, node_id, on_metric, postcheck)
+        return _run_docker(job, node_id, on_metric, postcheck, stop)
     if os.environ.get(UNSANDBOXED_ENV) == "1":
-        return _run_unsandboxed_dev(job, node_id, on_metric, postcheck)
+        return _run_unsandboxed_dev(job, node_id, on_metric, postcheck, stop)
     return RunResult(job_id=job.job_id, node_id=node_id, status="rejected",
                      reason=f"Docker unavailable and {UNSANDBOXED_ENV} not set; refusing to run unsandboxed")
 
 
+def _watch_stop(stop: threading.Event | None, done: threading.Event, kill) -> threading.Event:
+    """Kill the job if `stop` is set before it finishes. Returns an event telling whether it was stopped."""
+    stopped = threading.Event()
+
+    def watch():
+        while stop is not None and not done.wait(0.2):
+            if stop.is_set():
+                stopped.set()
+                kill()
+                return
+
+    threading.Thread(target=watch, daemon=True).start()
+    return stopped
+
+
 def _run_docker(job: JobManifest, node_id: str, on_metric: OnMetric | None,
-                postcheck: Postcheck | None) -> RunResult:
+                postcheck: Postcheck | None, stop: threading.Event | None = None) -> RunResult:
     import docker
     client = docker.from_env()
     metrics: list[MetricEvent] = []
@@ -120,19 +136,24 @@ def _run_docker(job: JobManifest, node_id: str, on_metric: OnMetric | None,
 
         timer = threading.Timer(job.timeout_s, _kill)
         timer.start()
+        done = threading.Event()
+        stopped = _watch_stop(stop, done, container.kill)
         try:
             logs = (chunk.decode(errors="replace") for chunk in container.logs(stream=True, follow=True))
             _consume(_split_lines(logs), on_metric, metrics, tail)
             exit_code = container.wait().get("StatusCode")
         finally:
+            done.set()
             timer.cancel()
             container.remove(force=True)
         result = _result(job, node_id, exit_code, timed_out.is_set(), metrics, tail, start, "docker")
+        if stopped.is_set():
+            return result.model_copy(update={"status": "failed", "reason": "canceled by coordinator"})
         return _apply_postcheck(result, out, postcheck)
 
 
 def _run_unsandboxed_dev(job: JobManifest, node_id: str, on_metric: OnMetric | None,
-                         postcheck: Postcheck | None) -> RunResult:
+                         postcheck: Postcheck | None, stop: threading.Event | None = None) -> RunResult:
     # ponytail: dev-only fallback for machines without Docker; no isolation. Never enable on a shared node.
     metrics: list[MetricEvent] = []
     tail: deque[str] = deque(maxlen=50)
@@ -151,12 +172,17 @@ def _run_unsandboxed_dev(job: JobManifest, node_id: str, on_metric: OnMetric | N
 
         timer = threading.Timer(job.timeout_s, _kill)
         timer.start()
+        done = threading.Event()
+        stopped = _watch_stop(stop, done, proc.kill)
         try:
             _consume(proc.stdout, on_metric, metrics, tail)
             exit_code = proc.wait()
         finally:
+            done.set()
             timer.cancel()
         result = _result(job, node_id, exit_code, timed_out.is_set(), metrics, tail, start, "unsandboxed-dev")
+        if stopped.is_set():
+            return result.model_copy(update={"status": "failed", "reason": "canceled by coordinator"})
         return _apply_postcheck(result, out, postcheck)
 
 

@@ -19,7 +19,7 @@ from pathlib import Path
 import httpx
 from a2a.client import ClientConfig, create_client
 from a2a.helpers.proto_helpers import get_data_parts, new_data_part
-from a2a.types import Message, Role, SendMessageRequest, TaskState
+from a2a.types import CancelTaskRequest, Message, Role, SendMessageRequest, TaskState
 
 from shared.card_trust import card_verifier
 from shared.schemas import JobManifest, TaskProfile
@@ -49,8 +49,12 @@ async def pick_node(hub: str, node_id: str | None) -> str:
 
 
 async def submit(job: JobManifest, node_id: str, hub: str = HUB, on_event=print,
-                 on_update: UpdateFn | None = None) -> dict | None:
-    """Send the job over A2A; stream status/metrics; return the RunResult artifact (or rejection data)."""
+                 on_update: UpdateFn | None = None, abort_if=None) -> dict | None:
+    """Send the job over A2A; stream status/metrics; return the RunResult artifact (or rejection data).
+
+    `abort_if(step, metrics) -> reason | None` is checked on every streamed metric; a reason cancels the
+    A2A task (the node kills the container) and returns a failed result carrying the metrics seen so far.
+    """
     async with httpx.AsyncClient(timeout=None) as h:
         nodes = (await h.get(f"{hub}/nodes")).json()
         pub = next((n["public_key"] for n in nodes if n["node_id"] == node_id), None)
@@ -62,7 +66,12 @@ async def submit(job: JobManifest, node_id: str, hub: str = HUB, on_event=print,
         req = SendMessageRequest(message=Message(message_id=uuid.uuid4().hex, role=Role.ROLE_USER,
                                                  parts=[new_data_part(job.model_dump())]))
         result = None
+        task_id, seen = "", []
         async for ev in client.send_message(req):
+            if ev.HasField("task"):
+                task_id = ev.task.id
+            elif ev.HasField("status_update"):
+                task_id = task_id or ev.status_update.task_id
             if ev.HasField("status_update"):
                 st = ev.status_update.status
                 data = get_data_parts(st.message.parts) if st.HasField("message") else []
@@ -73,6 +82,17 @@ async def submit(job: JobManifest, node_id: str, hub: str = HUB, on_event=print,
                     if on_update:
                         await on_update({"type": "metric", "job_id": job.job_id,
                                          "node_id": node_id, "metric": m})
+                    seen.append({"step": int(m["step"]), "metrics": m["metrics"]})
+                    if abort_if and (why := abort_if(int(m["step"]), m["metrics"])):
+                        on_event(f"[abort] {why}")
+                        if task_id:
+                            await client.cancel_task(CancelTaskRequest(id=task_id))
+                        aborted = {"job_id": job.job_id, "node_id": node_id, "status": "failed",
+                                   "reason": f"aborted by coordinator: {why}", "metrics": seen}
+                        if on_update:
+                            await on_update({"type": "result", "job_id": job.job_id,
+                                             "node_id": node_id, "run": aborted})
+                        return aborted
                 else:
                     display_state = TaskState.Name(st.state).removeprefix("TASK_STATE_").lower()
                     state = display_state.replace("_", "-")
@@ -112,6 +132,9 @@ def main(argv=None) -> None:
     w.add_argument("--timeout", type=int, default=600)
     w.add_argument("--objective", default="loss:min", help="metric:min|max used to rank and verify results")
     w.add_argument("--verify-top-k", type=int, default=1, help="re-run the best k results on other nodes")
+    w.add_argument("--max-rounds", type=int, default=1, help="extra rounds widen the search past a range edge")
+    w.add_argument("--search-keys", help="comma-separated params to widen (default: params that vary)")
+    w.add_argument("--divergence-factor", type=float, default=5.0, help="abort when loss exceeds this x initial")
     args = ap.parse_args(argv)
 
     if args.cmd in ("nodes", "runs"):
@@ -125,7 +148,9 @@ def main(argv=None) -> None:
         base = manifest_from_dir(args.job_dir, args.image, {}, args.timeout)
         from coordinator.verify import Objective
         outcome = asyncio.run(run_sweep(base, configs, TaskProfile.model_validate_json(args.profile), HUB,
-                                        objective=Objective.parse(args.objective), verify_top_k=args.verify_top_k))
+                                        objective=Objective.parse(args.objective), verify_top_k=args.verify_top_k,
+                                        max_rounds=args.max_rounds, divergence_factor=args.divergence_factor,
+                                        search_keys=args.search_keys.split(",") if args.search_keys else None))
         print(json.dumps(outcome.model_dump(), indent=2))
         sys.exit(0 if outcome.status == "completed" else 1)
 
