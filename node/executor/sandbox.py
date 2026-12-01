@@ -30,6 +30,9 @@ class Postcheck(Protocol):
 
 
 UNSANDBOXED_ENV = "MESH_ALLOW_UNSANDBOXED"
+# Job files must live somewhere the Docker VM can bind-mount. colima/lima share only $HOME by default,
+# so the OS temp dir (/var/folders on macOS) would appear empty inside the container.
+WORK_DIR = Path(os.environ.get("MESH_WORK_DIR", Path.home() / ".experimentmesh" / "work"))
 
 
 def parse_metric(line: str) -> MetricEvent | None:
@@ -90,7 +93,8 @@ def _run_docker(job: JobManifest, node_id: str, on_metric: OnMetric | None,
     metrics: list[MetricEvent] = []
     tail: deque[str] = deque(maxlen=50)
     start = time.time()
-    with tempfile.TemporaryDirectory(prefix="mesh-") as tmp:
+    WORK_DIR.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="mesh-", dir=WORK_DIR) as tmp:
         code, out = _write_code(job, Path(tmp))
         container = client.containers.run(
             job.image, ["python", f"/code/{job.entrypoint}"],
