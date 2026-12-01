@@ -148,7 +148,7 @@ def _run_docker(job: JobManifest, node_id: str, on_metric: OnMetric | None,
             container.remove(force=True)
         result = _result(job, node_id, exit_code, timed_out.is_set(), metrics, tail, start, "docker")
         if stopped.is_set():
-            return result.model_copy(update={"status": "failed", "reason": "canceled by coordinator"})
+            return result.model_copy(update={"status": "failed", "reason": "stopped before completion (A2A cancel or owner kill switch)"})
         return _apply_postcheck(result, out, postcheck)
 
 
@@ -182,7 +182,7 @@ def _run_unsandboxed_dev(job: JobManifest, node_id: str, on_metric: OnMetric | N
             timer.cancel()
         result = _result(job, node_id, exit_code, timed_out.is_set(), metrics, tail, start, "unsandboxed-dev")
         if stopped.is_set():
-            return result.model_copy(update={"status": "failed", "reason": "canceled by coordinator"})
+            return result.model_copy(update={"status": "failed", "reason": "stopped before completion (A2A cancel or owner kill switch)"})
         return _apply_postcheck(result, out, postcheck)
 
 

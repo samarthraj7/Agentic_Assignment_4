@@ -40,10 +40,11 @@ ApprovalFn = Callable[[JobManifest, ApprovalCreatedFn], Awaitable[ApprovalReques
 class MeshNodeExecutor(AgentExecutor):
     def __init__(self, node_id: str, grant: Grant, report: ReportFn | None = None,
                  guardian: Guardian | None = None, sign_note: SignNoteFn | None = None,
-                 request_approval: ApprovalFn | None = None):
+                 request_approval: ApprovalFn | None = None, is_paused=lambda: False):
         self.node_id, self.grant, self.report = node_id, grant, report
         self.guardian, self.sign_note = guardian, sign_note
         self._stops: dict[str, threading.Event] = {}
+        self.is_paused = is_paused
         self.request_approval = request_approval
         self._day, self._jobs_today = date.today(), 0
 
@@ -67,6 +68,13 @@ class MeshNodeExecutor(AgentExecutor):
             job = JobManifest.model_validate(payloads[0])
         except (IndexError, ValidationError) as e:
             await say(TaskState.TASK_STATE_REJECTED, f"invalid JobManifest: {e}")
+            return
+
+        if self.is_paused():
+            result = RunResult(job_id=job.job_id, node_id=self.node_id, status="rejected",
+                               reason="owner paused this node (kill switch)")
+            await self._report(result)
+            await say(TaskState.TASK_STATE_REJECTED, result.reason, result.model_dump())
             return
 
         allowed, reason = check_grant(job, self.grant, self._count_job())
@@ -172,6 +180,12 @@ class MeshNodeExecutor(AgentExecutor):
     async def _report(self, result: RunResult) -> None:
         if self.report:
             await self.report(result)
+
+    def stop_all(self) -> int:
+        """Kill switch: kill every running job on this node. Returns how many were stopped."""
+        for stop in tuple(self._stops.values()):
+            stop.set()
+        return len(self._stops)
 
     async def cancel(self, context: RequestContext, event_queue: EventQueue) -> None:
         if (stop := self._stops.get(context.task_id)) is not None:

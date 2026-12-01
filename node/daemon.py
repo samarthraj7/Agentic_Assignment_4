@@ -12,6 +12,7 @@ import hashlib
 import json
 import logging
 import os
+import secrets
 import socket
 import time
 import uuid
@@ -53,10 +54,15 @@ class NodeDaemon:
     def __init__(self, hub_url: str, name: str, home: Path):
         home.mkdir(parents=True, exist_ok=True)
         self.hub_url, self.name = hub_url.rstrip("/"), name
+        self.home = home
+        self.pause_file = home / "paused"  # kill switch: owner runs `mesh pause` (local) or uses the web app
+        self.executor: MeshNodeExecutor | None = None
         self.key = load_or_create_key(home / "node_key.pem")
         self.pub = public_b64(self.key)
         self.node_id = node_id_for(self.pub)
         self.grant = load_grant(home, name)
+        self.owner_token_sha256 = (hashlib.sha256(self.grant.approval_token.encode()).hexdigest()
+                                   if self.grant.approval_token else "")
         self.simulated = load_simulated_profile(os.environ.get("MESH_SIM_PROFILE"))
         self.caps = self.simulated.capabilities if self.simulated else detect_capabilities()
         self.card = sign_card(build_agent_card(name, f"{self.hub_url}/nodes/{self.node_id}{RPC_PATH}", self.caps),
@@ -71,7 +77,8 @@ class NodeDaemon:
 
     async def register(self) -> None:
         body = self._signed({"node_id": self.node_id, "public_key": self.pub, "name": self.name,
-                             "capabilities": self.caps.model_dump(), "card": MessageToDict(self.card)})
+                             "capabilities": self.caps.model_dump(), "card": MessageToDict(self.card),
+                             "owner_token_sha256": self.owner_token_sha256})
         r = await self.http.post(f"{self.hub_url}/register", json=body)
         r.raise_for_status()
         log.info("registered node %s (%s) with hub", self.node_id, self.name)
@@ -120,10 +127,51 @@ class NodeDaemon:
             })
         return approval.model_copy(update={"status": "denied", "reason": "owner approval timed out"})
 
+    @property
+    def paused(self) -> bool:
+        return self.pause_file.exists()
+
+    def set_paused(self, paused: bool, by: str) -> None:
+        if paused:
+            self.pause_file.write_text(f"paused by {by} at {time.time()}\n")
+            stopped = self.executor.stop_all() if self.executor else 0
+            log.warning("KILL SWITCH engaged by %s: refusing new jobs, stopped %d running", by, stopped)
+        else:
+            self.pause_file.unlink(missing_ok=True)
+            log.info("kill switch released by %s", by)
+
+    def handle_control(self, frame: dict) -> bool:
+        """Remote pause/resume relayed by the hub. The node re-checks the owner token itself, so a
+        compromised hub cannot pause or (worse) resume this machine."""
+        token = str(frame.get("token", ""))
+        if not self.owner_token_sha256 or not secrets.compare_digest(
+                hashlib.sha256(token.encode()).hexdigest(), self.owner_token_sha256):
+            log.warning("rejected control frame with bad owner token")
+            return False
+        if frame.get("action") not in ("pause", "resume"):
+            return False
+        self.set_paused(frame["action"] == "pause", by="owner (web)")
+        return True
+
+    def _live_telemetry(self) -> Telemetry:
+        return collect_telemetry(self.caps, self.simulated).model_copy(update={"paused": self.paused})
+
+    async def _pause_watch(self) -> None:
+        last = self.paused
+        while True:
+            now = self.paused
+            if now and self.executor:
+                self.executor.stop_all()  # also catches `mesh pause` run from another terminal
+            if now != last:
+                last = now
+                with contextlib.suppress(OSError, httpx.HTTPError):
+                    await self.report_telemetry(self._live_telemetry())  # scheduler sees it immediately
+            await asyncio.sleep(0.3)
+
     async def _telemetry_loop(self) -> None:
         while True:
             try:
-                await self.report_telemetry(collect_telemetry(self.caps, self.simulated))
+                await self.report_telemetry(self._live_telemetry())
             except (OSError, httpx.HTTPError) as e:
                 log.warning("telemetry report failed: %s", e)
             await asyncio.sleep(self.telemetry_interval)
@@ -159,7 +207,9 @@ class NodeDaemon:
             try:
                 async for raw in ws:
                     frame = json.loads(raw)
-                    if frame.get("type") == "request":
+                    if frame.get("type") == "control":
+                        self.handle_control(frame)
+                    elif frame.get("type") == "request":
                         t = asyncio.create_task(self._forward(frame, send))
                         tasks.add(t)
                         t.add_done_callback(tasks.discard)
@@ -178,9 +228,10 @@ class NodeDaemon:
         def sign_note(note: VerificationNote) -> VerificationNote:
             return note.model_copy(update={"signature": sign(self.key, note.signing_payload())})
 
-        executor = MeshNodeExecutor(self.node_id, self.grant, report=self.report,
-                                    guardian=guardian, sign_note=sign_note,
-                                    request_approval=self.request_approval)
+        executor = self.executor = MeshNodeExecutor(
+            self.node_id, self.grant, report=self.report, guardian=guardian, sign_note=sign_note,
+            request_approval=self.request_approval, is_paused=lambda: self.paused)
+        pause_watch = asyncio.create_task(self._pause_watch())
         server = uvicorn.Server(uvicorn.Config(build_app(self.card, executor), host="127.0.0.1",
                                                port=self.local_port, log_level="warning"))
         serve = asyncio.create_task(server.serve())
@@ -196,6 +247,7 @@ class NodeDaemon:
                 await asyncio.sleep(backoff)
                 backoff = min(backoff * 2, 30)
         finally:
+            pause_watch.cancel()
             server.should_exit = True
             await serve
 

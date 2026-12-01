@@ -22,12 +22,13 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 
 from coordinator.scheduler import choose_node
 from hub.ledger import make_ledger
+from hub.security import AuditLog, CoordinatorAuth, RateLimiter, client_ip
 from hub.web import APP_HTML
 from shared.schemas import ApprovalLimits, ApprovalRequest, RunResult, TaskProfile, Telemetry
 from shared.signing import node_id_for, verify
 
 MAX_CLOCK_SKEW_S = 120
-HOP_HEADERS = {"host", "content-length", "connection", "transfer-encoding", "keep-alive", "upgrade"}
+HOP_HEADERS = {"host", "content-length", "connection", "transfer-encoding", "keep-alive", "upgrade", "authorization"}
 SWEEP_EVENT_TYPES = {"sweep-start", "assignment", "status", "metric", "correction", "result", "verification", "sweep-complete"}
 
 
@@ -42,9 +43,12 @@ class Tunnel:
             await self.ws.send_text(json.dumps(frame))
 
 
-def create_app(ledger=None) -> FastAPI:
+def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str, int] | None = None) -> FastAPI:
     app = FastAPI(title="ExperimentMesh Hub")
     app.state.ledger = ledger or make_ledger()
+    auth = CoordinatorAuth(hub_token)
+    limiter = RateLimiter(rate_limits)
+    audit = app.state.audit = AuditLog(app.state.ledger)
     tunnels: dict[str, Tunnel] = {}
     sweep_subscribers: dict[str, set[asyncio.Queue]] = defaultdict(set)
 
@@ -64,7 +68,8 @@ def create_app(ledger=None) -> FastAPI:
         return APP_HTML
 
     @app.post("/register")
-    async def register(body: dict):
+    async def register(body: dict, request: Request):
+        limiter.hit(request, "register")
         payload = body.get("payload") or {}
         pub, node_id = payload.get("public_key", ""), payload.get("node_id", "")
         try:
@@ -75,16 +80,20 @@ def create_app(ledger=None) -> FastAPI:
         payload = _verified(body, pub)
         app.state.ledger.upsert_node(node_id, {
             "node_id": node_id, "name": payload["name"], "public_key": pub,
-            "capabilities": payload["capabilities"], "card": payload["card"], "registered_at": payload["ts"]})
+            "capabilities": payload["capabilities"], "card": payload["card"], "registered_at": payload["ts"],
+            "owner_token_sha256": payload.get("owner_token_sha256", "")})
+        audit.append("node.register", f"node:{node_id}", node_id, name=payload["name"], ip=client_ip(request))
         return {"node_id": node_id}
 
     @app.get("/nodes")
     async def nodes():
-        return [{**{k: v for k, v in n.items() if k != "card"}, "online": n["node_id"] in tunnels}
+        return [{**{k: v for k, v in n.items() if k not in ("card", "owner_token_sha256")},
+                 "online": n["node_id"] in tunnels}
                 for n in app.state.ledger.list_nodes()]
 
     @app.post("/nodes/{node_id}/telemetry")
-    async def node_telemetry(node_id: str, body: dict):
+    async def node_telemetry(node_id: str, body: dict, request: Request):
+        limiter.hit(request, "telemetry", node_id)
         node = app.state.ledger.get_node(node_id)
         if not node:
             raise HTTPException(404, "unknown node")
@@ -106,7 +115,8 @@ def create_app(ledger=None) -> FastAPI:
         return choose_node(task, node_records).model_dump()
 
     @app.post("/runs")
-    async def report_run(body: dict):
+    async def report_run(body: dict, request: Request):
+        limiter.hit(request, "runs")
         node = app.state.ledger.get_node(body.get("node_id", ""))
         if not node:
             raise HTTPException(404, "unknown node")
@@ -115,6 +125,8 @@ def create_app(ledger=None) -> FastAPI:
         if run.node_id != node["node_id"]:
             raise HTTPException(403, "node may only report its own runs")
         app.state.ledger.add_run({**run.model_dump(), "reported_at": payload["ts"]})
+        audit.append("run.report", f"node:{run.node_id}", run.node_id, job_id=run.job_id, status=run.status,
+                     sandbox=run.sandbox)
         return {"ok": True}
 
     @app.get("/runs")
@@ -122,7 +134,9 @@ def create_app(ledger=None) -> FastAPI:
         return app.state.ledger.list_runs(limit)
 
     @app.post("/sweeps/{sweep_id}")
-    async def save_sweep(sweep_id: str, body: dict):
+    async def save_sweep(sweep_id: str, body: dict, request: Request):
+        auth.check(request)
+        limiter.hit(request, "sweep-write")
         if not sweep_id or len(sweep_id) > 64 or body.get("sweep_id") not in (None, sweep_id):
             raise HTTPException(422, "invalid sweep_id")
         if body.get("status") not in ("running", "completed", "partial", "failed"):
@@ -130,6 +144,8 @@ def create_app(ledger=None) -> FastAPI:
         if len(json.dumps(body)) > 1_000_000:
             raise HTTPException(413, "sweep record too large")
         existing = app.state.ledger.get_sweep(sweep_id) or {}
+        if not existing:
+            audit.append("sweep.create", f"coordinator@{client_ip(request)}", sweep_id=sweep_id)
         record = {**existing, **body, "sweep_id": sweep_id, "updated_at": time.time()}
         record.setdefault("created_at", record["updated_at"])
         app.state.ledger.upsert_sweep(sweep_id, record)
@@ -147,7 +163,9 @@ def create_app(ledger=None) -> FastAPI:
         return record
 
     @app.post("/sweeps/{sweep_id}/events")
-    async def add_sweep_event(sweep_id: str, body: dict):
+    async def add_sweep_event(sweep_id: str, body: dict, request: Request):
+        auth.check(request)
+        limiter.hit(request, "sweep-write")
         if not app.state.ledger.get_sweep(sweep_id):
             raise HTTPException(404, "unknown sweep")
         if body.get("type") not in SWEEP_EVENT_TYPES:
@@ -199,7 +217,8 @@ def create_app(ledger=None) -> FastAPI:
                                  headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     @app.post("/approvals")
-    async def create_approval(body: dict):
+    async def create_approval(body: dict, request: Request):
+        limiter.hit(request, "approval-create")
         node = app.state.ledger.get_node(body.get("node_id", ""))
         if not node:
             raise HTTPException(404, "unknown node")
@@ -211,6 +230,8 @@ def create_app(ledger=None) -> FastAPI:
         if existing and existing.get("status") != "pending":
             raise HTTPException(409, "approval is already resolved")
         app.state.ledger.upsert_approval(approval.approval_id, approval.model_dump())
+        audit.append("approval.create", f"node:{approval.node_id}", approval.node_id,
+                     approval_id=approval.approval_id, job_id=approval.job_id)
         return approval.public_dump()
 
     @app.get("/approvals")
@@ -225,7 +246,8 @@ def create_app(ledger=None) -> FastAPI:
         return _public_approval(record)
 
     @app.post("/approvals/{approval_id}/decision")
-    async def decide_approval(approval_id: str, body: dict):
+    async def decide_approval(approval_id: str, body: dict, request: Request):
+        limiter.hit(request, "approval-decide", approval_id)
         record = app.state.ledger.get_approval(approval_id)
         if not record:
             raise HTTPException(404, "unknown approval")
@@ -237,6 +259,8 @@ def create_app(ledger=None) -> FastAPI:
             raise HTTPException(410, "approval expired")
         supplied = hashlib.sha256(str(body.get("token", "")).encode()).hexdigest()
         if not secrets.compare_digest(supplied, record.get("token_sha256", "")):
+            audit.append("auth.denied", f"web@{client_ip(request)}", record.get("node_id", ""),
+                         reason="bad owner approval token", approval_id=approval_id)
             raise HTTPException(401, "invalid owner approval token")
         decision = body.get("decision")
         if decision not in ("approved", "denied"):
@@ -254,7 +278,37 @@ def create_app(ledger=None) -> FastAPI:
             "decided_at": time.time(),
         })
         app.state.ledger.upsert_approval(approval_id, record)
+        audit.append("approval.decide", f"owner@{client_ip(request)}", record.get("node_id", ""),
+                     approval_id=approval_id, status=record["status"], limits=record["limits"])
         return _public_approval(record)
+
+    @app.get("/audit")
+    async def audit_log(node_id: str | None = None, after: int = 0, limit: int = 500):
+        return app.state.ledger.list_audit(after, min(max(limit, 1), 5000), node_id)
+
+    @app.get("/audit/verify")
+    async def audit_verify():
+        return audit.verify()
+
+    @app.post("/nodes/{node_id}/control")  # registered before the relay catch-all route
+    async def node_control(node_id: str, body: dict, request: Request):
+        """Owner kill switch from the web app. The hub checks the owner token, and the node checks it again."""
+        limiter.hit(request, "control", node_id)
+        node = app.state.ledger.get_node(node_id)
+        if not node:
+            raise HTTPException(404, "unknown node")
+        action, token = body.get("action"), str(body.get("token", ""))
+        if action not in ("pause", "resume"):
+            raise HTTPException(422, "action must be pause or resume")
+        expected = node.get("owner_token_sha256", "")
+        if not expected or not secrets.compare_digest(hashlib.sha256(token.encode()).hexdigest(), expected):
+            audit.append("auth.denied", f"web@{client_ip(request)}", node_id, reason=f"bad owner token for {action}")
+            raise HTTPException(401, "invalid owner token (set approval_token in the node's grant.json)")
+        tunnel = tunnels.get(node_id)
+        if tunnel:
+            await tunnel.send({"type": "control", "action": action, "token": token})
+        audit.append(f"node.{action}", f"owner@{client_ip(request)}", node_id, delivered=bool(tunnel))
+        return {"ok": True, "action": action, "delivered": bool(tunnel)}
 
     @app.websocket("/ws/{node_id}")
     async def tunnel_ws(ws: WebSocket, node_id: str):
@@ -289,17 +343,28 @@ def create_app(ledger=None) -> FastAPI:
 
     @app.api_route("/nodes/{node_id}/{path:path}", methods=["GET", "POST"])
     async def relay(node_id: str, path: str, request: Request):
+        if request.method == "POST":  # job submission; Agent Card GETs stay public
+            auth.check(request)
+            limiter.hit(request, "submit")
         tunnel = tunnels.get(node_id)
         if not tunnel:
             raise HTTPException(503, f"node {node_id} is offline")
         rid = uuid.uuid4().hex
+        raw_body = await request.body()
+        if request.method == "POST":
+            try:
+                rpc_method = json.loads(raw_body).get("method", "")
+            except (ValueError, AttributeError):
+                rpc_method = ""
+            audit.append("relay.submit", f"coordinator@{client_ip(request)}", node_id, path="/" + path,
+                         rpc_method=rpc_method, body_sha256=hashlib.sha256(raw_body).hexdigest())
         q: asyncio.Queue = asyncio.Queue()
         tunnel.pending[rid] = q
         await tunnel.send({
             "type": "request", "id": rid, "method": request.method,
             "path": "/" + path + (f"?{request.url.query}" if request.url.query else ""),
             "headers": {k: v for k, v in request.headers.items() if k.lower() not in HOP_HEADERS},
-            "body": base64.b64encode(await request.body()).decode()})
+            "body": base64.b64encode(raw_body).decode()})
         first = await q.get()
         if first["type"] != "start":
             tunnel.pending.pop(rid, None)

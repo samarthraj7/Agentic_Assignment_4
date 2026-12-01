@@ -43,6 +43,7 @@ class Telemetry(BaseModel):
     vram_free_gb: float | None = Field(default=None, ge=0)
     on_battery: bool = False
     owner_active: bool = False
+    paused: bool = False  # owner kill switch engaged
     running_jobs: int = Field(default=0, ge=0)
     queue_depth: int = Field(default=0, ge=0)
 

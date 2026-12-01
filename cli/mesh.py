@@ -25,6 +25,12 @@ from shared.card_trust import card_verifier
 from shared.schemas import JobManifest, TaskProfile
 
 HUB = os.environ.get("HUB_URL", "http://127.0.0.1:8080").rstrip("/")
+
+
+def hub_headers() -> dict[str, str]:
+    """Coordinator credential for hub writes and job submission (MESH_HUB_TOKEN); never forwarded to nodes."""
+    token = os.environ.get("MESH_HUB_TOKEN")
+    return {"Authorization": f"Bearer {token}"} if token else {}
 CODE_SUFFIXES = {".py", ".txt", ".json", ".yaml", ".yml", ".cfg"}
 UpdateFn = Callable[[dict], Awaitable[None]]
 
@@ -55,7 +61,7 @@ async def submit(job: JobManifest, node_id: str, hub: str = HUB, on_event=print,
     `abort_if(step, metrics) -> reason | None` is checked on every streamed metric; a reason cancels the
     A2A task (the node kills the container) and returns a failed result carrying the metrics seen so far.
     """
-    async with httpx.AsyncClient(timeout=None) as h:
+    async with httpx.AsyncClient(timeout=None, headers=hub_headers()) as h:
         nodes = (await h.get(f"{hub}/nodes")).json()
         pub = next((n["public_key"] for n in nodes if n["node_id"] == node_id), None)
         if pub is None:
@@ -118,6 +124,8 @@ def main(argv=None) -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("nodes")
     sub.add_parser("runs")
+    for name in ("pause", "resume"):  # local kill switch: works even if the hub is down or compromised
+        sub.add_parser(name, help=f"{name} this machine's node (MESH_HOME)")
     s = sub.add_parser("submit")
     s.add_argument("job_dir", type=Path)
     s.add_argument("--node")
@@ -137,6 +145,16 @@ def main(argv=None) -> None:
     w.add_argument("--divergence-factor", type=float, default=5.0, help="abort when loss exceeds this x initial")
     args = ap.parse_args(argv)
 
+    if args.cmd in ("pause", "resume"):
+        flag = Path(os.environ.get("MESH_HOME", Path.home() / ".experimentmesh")) / "paused"
+        if args.cmd == "pause":
+            flag.parent.mkdir(parents=True, exist_ok=True)
+            flag.write_text("paused by owner (cli)\n")
+            print(f"kill switch ON: node refuses new jobs and kills running ones within ~1s ({flag})")
+        else:
+            flag.unlink(missing_ok=True)
+            print("kill switch OFF: node accepts jobs again (grant and Guardian still apply)")
+        return
     if args.cmd in ("nodes", "runs"):
         print(json.dumps(httpx.get(f"{HUB}/{args.cmd}").json(), indent=2))
         return

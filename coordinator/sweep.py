@@ -64,7 +64,8 @@ class DashboardReporter:
     def __init__(self, hub: str, sweep_id: str):
         self.base = hub.rstrip("/")
         self.sweep_id = sweep_id
-        self.client = httpx.AsyncClient(timeout=5)
+        from cli.mesh import hub_headers
+        self.client = httpx.AsyncClient(timeout=5, headers=hub_headers())
 
     async def _post(self, suffix: str, payload: dict) -> None:
         try:

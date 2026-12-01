@@ -23,6 +23,7 @@ class SqliteLedger:
             self._db.execute("CREATE TABLE IF NOT EXISTS sweeps (sweep_id TEXT PRIMARY KEY, data TEXT, updated REAL)")
             self._db.execute("""CREATE TABLE IF NOT EXISTS sweep_events
                               (seq INTEGER PRIMARY KEY AUTOINCREMENT, sweep_id TEXT, data TEXT, created REAL)""")
+            self._db.execute("CREATE TABLE IF NOT EXISTS audit (seq INTEGER PRIMARY KEY, node_id TEXT, data TEXT)")
 
     def upsert_node(self, node_id: str, record: dict) -> None:
         with self._lock, self._db:
@@ -93,6 +94,23 @@ class SqliteLedger:
             )
             return [{**json.loads(data), "seq": seq, "created_at": created} for seq, data, created in rows]
 
+    # Append-only audit log; the hash chain itself is computed in hub/security.py.
+    def add_audit(self, entry: dict) -> None:
+        with self._lock, self._db:
+            self._db.execute("INSERT INTO audit VALUES (?, ?, ?)", (entry["seq"], entry["node_id"], json.dumps(entry)))
+
+    def last_audit(self) -> dict | None:
+        with self._lock:
+            row = self._db.execute("SELECT data FROM audit ORDER BY seq DESC LIMIT 1").fetchone()
+        return json.loads(row[0]) if row else None
+
+    def list_audit(self, after: int = 0, limit: int = 500, node_id: str | None = None) -> list[dict]:
+        sql, args = "SELECT data FROM audit WHERE seq > ?", [after]
+        if node_id:
+            sql, args = sql + " AND node_id = ?", args + [node_id]
+        with self._lock:
+            return [json.loads(r[0]) for r in self._db.execute(sql + " ORDER BY seq LIMIT ?", (*args, limit))]
+
 
 class FirestoreLedger:
     def __init__(self):
@@ -157,6 +175,20 @@ class FirestoreLedger:
         query = (self._db.collection("sweep_events").where("sweep_id", "==", sweep_id)
                  .where("seq", ">", after).order_by("seq").limit(limit))
         return [doc.to_dict() for doc in query.stream()]
+
+    def add_audit(self, entry: dict) -> None:
+        self._db.collection("audit").document(f"{entry['seq']:012d}").create(entry)  # create() never overwrites
+
+    def last_audit(self) -> dict | None:
+        from google.cloud import firestore
+        docs = list(self._db.collection("audit").order_by("seq", direction=firestore.Query.DESCENDING).limit(1).stream())
+        return docs[0].to_dict() if docs else None
+
+    def list_audit(self, after: int = 0, limit: int = 500, node_id: str | None = None) -> list[dict]:
+        query = self._db.collection("audit").where("seq", ">", after)
+        if node_id:
+            query = query.where("node_id", "==", node_id)
+        return [d.to_dict() for d in query.order_by("seq").limit(limit).stream()]
 
 
 def make_ledger():

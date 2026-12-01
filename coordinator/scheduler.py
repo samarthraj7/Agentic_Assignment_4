@@ -30,6 +30,8 @@ def score_node(task: TaskProfile, node: dict) -> FitScore:
         reasons.append(f"needs {task.est_ram_gb:g} GB RAM; {telemetry.ram_free_gb:g} GB free")
     if telemetry.owner_active:
         reasons.append("owner is active")
+    if telemetry.paused:
+        reasons.append("owner paused this node (kill switch)")
 
     node_id, name = node["node_id"], node.get("name", node["node_id"])
     if reasons:
