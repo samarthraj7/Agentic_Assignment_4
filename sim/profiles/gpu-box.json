@@ -1,0 +1,21 @@
+{
+  "capabilities": {
+    "platform": "simulated-linux-x86_64",
+    "cpu_count": 16,
+    "ram_gb": 32,
+    "accelerator": "cuda",
+    "gpus": [{"name": "Simulated RTX 4090", "vram_gb": 24}],
+    "docker": true
+  },
+  "telemetry": {
+    "cpu_percent": 25,
+    "ram_free_gb": 24,
+    "gpu_util_percent": 10,
+    "vram_free_gb": 20,
+    "on_battery": false,
+    "owner_active": false,
+    "running_jobs": 0,
+    "queue_depth": 0
+  },
+  "behavior": "healthy"
+}

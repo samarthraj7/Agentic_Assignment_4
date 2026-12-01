@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import contextlib
 import json
 import logging
 import os
@@ -21,7 +22,8 @@ from google.protobuf.json_format import MessageToDict
 
 from node.a2a_server import RPC_PATH, MeshNodeExecutor, build_app
 from node.agent_card import build_agent_card, detect_capabilities
-from shared.schemas import Grant, RunResult
+from node.telemetry import collect_telemetry, load_simulated_profile
+from shared.schemas import Grant, RunResult, Telemetry
 from shared.signing import load_or_create_key, node_id_for, public_b64, sign
 
 log = logging.getLogger("mesh.node")
@@ -50,10 +52,12 @@ class NodeDaemon:
         self.pub = public_b64(self.key)
         self.node_id = node_id_for(self.pub)
         self.grant = load_grant(home, name)
-        self.caps = detect_capabilities()
+        self.simulated = load_simulated_profile(os.environ.get("MESH_SIM_PROFILE"))
+        self.caps = self.simulated.capabilities if self.simulated else detect_capabilities()
         self.card = build_agent_card(name, f"{self.hub_url}/nodes/{self.node_id}{RPC_PATH}", self.caps)
         self.local_port = _free_port()
         self.http = httpx.AsyncClient(timeout=None)
+        self.telemetry_interval = max(1.0, float(os.environ.get("MESH_TELEMETRY_INTERVAL", "5")))
 
     def _signed(self, payload: dict) -> dict:
         payload = {**payload, "ts": time.time()}
@@ -73,6 +77,19 @@ class NodeDaemon:
             r.raise_for_status()
         except httpx.HTTPError as e:  # ponytail: drop on failure; a local outbox lands with failover (week 3)
             log.warning("could not report run %s: %s", run.job_id, e)
+
+    async def report_telemetry(self, telemetry: Telemetry) -> None:
+        body = self._signed({"node_id": self.node_id, "telemetry": telemetry.model_dump()})
+        r = await self.http.post(f"{self.hub_url}/nodes/{self.node_id}/telemetry", json=body)
+        r.raise_for_status()
+
+    async def _telemetry_loop(self) -> None:
+        while True:
+            try:
+                await self.report_telemetry(collect_telemetry(self.caps, self.simulated))
+            except (OSError, httpx.HTTPError) as e:
+                log.warning("telemetry report failed: %s", e)
+            await asyncio.sleep(self.telemetry_interval)
 
     async def _forward(self, frame: dict, send) -> None:
         rid = frame["id"]
@@ -100,13 +117,19 @@ class NodeDaemon:
             if json.loads(await ws.recv()).get("type") != "ready":
                 raise ConnectionError("hub rejected tunnel auth")
             log.info("tunnel up: %s", ws_url)
+            telemetry_task = asyncio.create_task(self._telemetry_loop())
             tasks = set()
-            async for raw in ws:
-                frame = json.loads(raw)
-                if frame.get("type") == "request":
-                    t = asyncio.create_task(self._forward(frame, send))
-                    tasks.add(t)
-                    t.add_done_callback(tasks.discard)
+            try:
+                async for raw in ws:
+                    frame = json.loads(raw)
+                    if frame.get("type") == "request":
+                        t = asyncio.create_task(self._forward(frame, send))
+                        tasks.add(t)
+                        t.add_done_callback(tasks.discard)
+            finally:
+                telemetry_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await telemetry_task
 
     async def run(self) -> None:
         executor = MeshNodeExecutor(self.node_id, self.grant, report=self.report)

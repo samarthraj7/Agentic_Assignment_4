@@ -1,0 +1,19 @@
+{
+  "capabilities": {
+    "platform": "simulated-mac-x86_64",
+    "cpu_count": 4,
+    "ram_gb": 8,
+    "accelerator": "cpu",
+    "gpus": [],
+    "docker": true
+  },
+  "telemetry": {
+    "cpu_percent": 92,
+    "ram_free_gb": 2,
+    "on_battery": false,
+    "owner_active": true,
+    "running_jobs": 0,
+    "queue_depth": 0
+  },
+  "behavior": "busy-owner"
+}

@@ -54,6 +54,8 @@ def test_register_rejects_tampered_and_mismatched(hub, tmp_path):
 def test_job_end_to_end_over_a2a_relay(hub, tmp_path, monkeypatch):
     if not sandbox.docker_available():
         monkeypatch.setenv(sandbox.UNSANDBOXED_ENV, "1")
+    monkeypatch.setenv("MESH_SIM_PROFILE", str(ROOT / "sim" / "profiles" / "idle-cpu.json"))
+    monkeypatch.setenv("MESH_TELEMETRY_INTERVAL", "1")
 
     async def scenario():
         daemon = NodeDaemon(hub, "tester", tmp_path / "node")
@@ -61,10 +63,16 @@ def test_job_end_to_end_over_a2a_relay(hub, tmp_path, monkeypatch):
         async with httpx.AsyncClient() as h:
             for _ in range(100):
                 nodes = (await h.get(f"{hub}/nodes")).json()
-                if nodes and nodes[0]["online"]:
+                if nodes and nodes[0]["online"] and nodes[0].get("telemetry"):
                     break
                 await asyncio.sleep(0.1)
             assert nodes[0]["node_id"] == daemon.node_id
+            assert nodes[0]["telemetry"]["owner_active"] is False
+
+            decision = (await h.post(f"{hub}/schedule", json={
+                "needs_gpu": False, "est_ram_gb": 1, "est_compute": "small",
+            })).json()
+            assert decision["selected_node_id"] == daemon.node_id
 
             job = manifest_from_dir(ROOT / "jobs/smoke", "python:3.12-slim", {"epochs": 3, "sleep": 0}, 60)
             events = []

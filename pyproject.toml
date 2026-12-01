@@ -20,7 +20,7 @@ dependencies = [
 dev = ["pytest==9.2.0"]
 
 [tool.setuptools.packages.find]
-include = ["shared*", "node*", "hub*", "cli*"]
+include = ["shared*", "node*", "hub*", "cli*", "coordinator*", "sim*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

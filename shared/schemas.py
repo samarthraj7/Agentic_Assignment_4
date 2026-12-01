@@ -25,6 +25,51 @@ class NodeCapabilities(BaseModel):
     docker: bool = False
 
 
+class TaskProfile(BaseModel):
+    """Resources and scheduling hints produced by the planner for one experiment."""
+    needs_gpu: bool = False
+    est_ram_gb: float = Field(default=1.0, gt=0)
+    est_compute: Literal["small", "medium", "large"] = "small"
+    parallel: bool = True
+    min_cpu_count: int = Field(default=1, ge=1)
+
+
+class Telemetry(BaseModel):
+    """Small, privacy-preserving live-load heartbeat sent by a node."""
+    cpu_percent: float = Field(ge=0, le=100)
+    ram_free_gb: float = Field(ge=0)
+    gpu_util_percent: float | None = Field(default=None, ge=0, le=100)
+    vram_free_gb: float | None = Field(default=None, ge=0)
+    on_battery: bool = False
+    owner_active: bool = False
+    running_jobs: int = Field(default=0, ge=0)
+    queue_depth: int = Field(default=0, ge=0)
+
+
+class SimulatedNodeProfile(BaseModel):
+    """Controlled capabilities and load used by mesh-sim; never implies real hardware."""
+    capabilities: NodeCapabilities
+    telemetry: Telemetry
+    behavior: Literal["healthy", "slow", "busy-owner", "oom-on-big-batch", "crash"] = "healthy"
+
+
+class FitScore(BaseModel):
+    node_id: str
+    name: str
+    eligible: bool
+    score: float = 0.0
+    speed: float = 0.0
+    availability: float = 0.0
+    reliability: float = 1.0
+    reasons: list[str] = Field(default_factory=list)
+
+
+class SchedulingDecision(BaseModel):
+    selected_node_id: str | None = None
+    selected_node_name: str | None = None
+    candidates: list[FitScore] = Field(default_factory=list)
+
+
 class Grant(BaseModel):
     """Owner policy for what this node may run. Enforced by the node before any job starts."""
     owner: str

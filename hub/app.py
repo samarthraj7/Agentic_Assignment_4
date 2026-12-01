@@ -18,8 +18,9 @@ import uuid
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
 
+from coordinator.scheduler import choose_node
 from hub.ledger import make_ledger
-from shared.schemas import RunResult
+from shared.schemas import RunResult, TaskProfile, Telemetry
 from shared.signing import node_id_for, verify
 
 MAX_CLOCK_SKEW_S = 120
@@ -69,6 +70,28 @@ def create_app(ledger=None) -> FastAPI:
     async def nodes():
         return [{**{k: v for k, v in n.items() if k != "card"}, "online": n["node_id"] in tunnels}
                 for n in app.state.ledger.list_nodes()]
+
+    @app.post("/nodes/{node_id}/telemetry")
+    async def node_telemetry(node_id: str, body: dict):
+        node = app.state.ledger.get_node(node_id)
+        if not node:
+            raise HTTPException(404, "unknown node")
+        payload = _verified(body, node["public_key"])
+        if payload.get("node_id") != node_id:
+            raise HTTPException(403, "node may only report its own telemetry")
+        telemetry = Telemetry.model_validate(payload.get("telemetry"))
+        app.state.ledger.upsert_node(node_id, {
+            **node, "telemetry": telemetry.model_dump(), "telemetry_at": payload["ts"],
+        })
+        return {"ok": True}
+
+    @app.post("/schedule")
+    async def schedule(task: TaskProfile):
+        node_records = [
+            {**node, "online": node["node_id"] in tunnels}
+            for node in app.state.ledger.list_nodes()
+        ]
+        return choose_node(task, node_records).model_dump()
 
     @app.post("/runs")
     async def report_run(body: dict):
