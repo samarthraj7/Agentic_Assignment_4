@@ -119,11 +119,69 @@ async def submit(job: JobManifest, node_id: str, hub: str = HUB, on_event=print,
         return result
 
 
+def _nodes_summary(nodes: list[dict]) -> str:
+    online = [n for n in nodes if n.get("online")]
+    parts = [f"{n['name']} ({n['capabilities'].get('accelerator', 'cpu')}, {n['capabilities'].get('cpu_count', '?')} cores"
+             + (", owner busy" if (n.get("telemetry") or {}).get("owner_active") else "")
+             + (", paused" if (n.get("telemetry") or {}).get("paused") else "") + ")" for n in online]
+    return f"{len(online)} online node(s): " + ", ".join(parts) if online else "no nodes online"
+
+
+async def _plan_command(args) -> None:
+    from coordinator.graph import start_or_resume, sweep_runner
+    from coordinator.llm import default_llm
+    llm, runner = default_llm(), sweep_runner(HUB, args.verify_top_k)
+    if llm is None:
+        print("GEMINI_API_KEY not set: the Planner will use the deterministic fallback plan.")
+    thread = args.thread or uuid.uuid4().hex[:10]
+    if args.thread:
+        state = await start_or_resume(thread, llm, runner, resume=None, inputs=None)
+    else:
+        if not args.goal or not args.job_dir:
+            raise SystemExit("usage: mesh plan GOAL JOB_DIR  (or --thread ID to resume)")
+        job = manifest_from_dir(args.job_dir, args.image, {}, args.timeout)
+        async with httpx.AsyncClient() as h:
+            summary = _nodes_summary((await h.get(f"{HUB}/nodes")).json())
+        state = await start_or_resume(thread, llm, runner, inputs={"goal": args.goal, "job": job.model_dump(),
+                                                                    "nodes_summary": summary})
+    while "__interrupt__" in state:
+        ask = state["__interrupt__"][0].value
+        plan = ask["plan"]
+        print(f"\nPlan (thread {thread}, source: {plan['source']}): objective {plan['objective']}, "
+              f"search {plan['search_keys']}, up to {plan['max_rounds']} round(s)")
+        for cfg in plan["configs"]:
+            print("  ", cfg)
+        print("Rationale:", plan["rationale"])
+        for problem in ask.get("plan_problems", []):
+            print("  corrected:", problem)
+        if args.yes:
+            answer = {"approved": True}
+        else:
+            reply = input("Approve? [y = run / n = cancel / anything else = feedback for the Planner]: ").strip()
+            answer = {"approved": True} if reply.lower() in ("y", "yes") else {"approved": False, "feedback":
+                                                                               "" if reply.lower() in ("", "n", "no") else reply}
+        state = await start_or_resume(thread, llm, runner, resume=answer)
+    print(f"\nstatus: {state.get('status')}")
+    if state.get("report"):
+        print(state["report"])
+    if llm and llm.usage:
+        print(f"LLM usage: {len(llm.usage)} call(s), {sum(c.prompt_tokens for c in llm.usage)} prompt + "
+              f"{sum(c.output_tokens for c in llm.usage)} output tokens ({llm.model})")
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="mesh")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("nodes")
     sub.add_parser("runs")
+    pl = sub.add_parser("plan", help="LLM-planned sweep with human approval (LangGraph)")
+    pl.add_argument("goal", nargs="?", default="")
+    pl.add_argument("job_dir", type=Path, nargs="?")
+    pl.add_argument("--image", default="python:3.12-slim")
+    pl.add_argument("--timeout", type=int, default=600)
+    pl.add_argument("--verify-top-k", type=int, default=1)
+    pl.add_argument("--thread", help="resume an existing planning thread (e.g. after a restart)")
+    pl.add_argument("--yes", action="store_true", help="approve the plan without asking")
     for name in ("pause", "resume"):  # local kill switch: works even if the hub is down or compromised
         sub.add_parser(name, help=f"{name} this machine's node (MESH_HOME)")
     s = sub.add_parser("submit")
@@ -145,6 +203,9 @@ def main(argv=None) -> None:
     w.add_argument("--divergence-factor", type=float, default=5.0, help="abort when loss exceeds this x initial")
     args = ap.parse_args(argv)
 
+    if args.cmd == "plan":
+        asyncio.run(_plan_command(args))
+        return
     if args.cmd in ("pause", "resume"):
         flag = Path(os.environ.get("MESH_HOME", Path.home() / ".experimentmesh")) / "paused"
         if args.cmd == "pause":
