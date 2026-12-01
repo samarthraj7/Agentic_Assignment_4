@@ -96,6 +96,11 @@ def test_job_end_to_end_over_a2a_relay(hub, tmp_path, monkeypatch):
             assert sweep.status == "completed"
             assert len(sweep.assignments) == 2 and len(sweep.runs) == 2
             assert {assignment.node_id for assignment in sweep.assignments} == {daemon.node_id}
+            sweep_record = (await h.get(f"{hub}/sweeps/{sweep.sweep_id}")).json()
+            assert sweep_record["status"] == "completed"
+            sweep_events = (await h.get(f"{hub}/sweeps/{sweep.sweep_id}/events")).json()
+            event_types = {event["type"] for event in sweep_events}
+            assert {"sweep-start", "assignment", "metric", "result", "sweep-complete"} <= event_types
 
             bad = job.model_copy(update={"image": "evil/miner", "job_id": "bad1"})
             rejected = await submit(bad, daemon.node_id, hub, on_event=events.append)
@@ -178,7 +183,7 @@ def test_owner_approval_pauses_limits_and_can_deny(hub, tmp_path, monkeypatch):
         daemon_task = asyncio.create_task(daemon.run())
         async with httpx.AsyncClient() as client:
             page = await client.get(hub)
-            assert page.status_code == 200 and "Pending approvals" in page.text
+            assert page.status_code == 200 and "Live metric curves" in page.text
             for _ in range(100):
                 nodes = (await client.get(f"{hub}/nodes")).json()
                 if nodes and nodes[0]["online"]:

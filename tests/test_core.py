@@ -75,3 +75,15 @@ def test_approval_record_survives_sqlite_reopen(tmp_path):
     first.upsert_approval("a1", {"approval_id": "a1", "status": "pending"})
     second = SqliteLedger(path)
     assert second.get_approval("a1") == {"approval_id": "a1", "status": "pending"}
+
+
+def test_sweep_history_and_events_survive_sqlite_reopen(tmp_path):
+    path = str(tmp_path / "sweeps.db")
+    first = SqliteLedger(path)
+    first.upsert_sweep("s1", {"sweep_id": "s1", "status": "running"})
+    event = first.add_sweep_event("s1", {"type": "metric", "job_id": "j1"})
+    second = SqliteLedger(path)
+    assert second.get_sweep("s1")["status"] == "running"
+    restored = second.list_sweep_events("s1")
+    assert restored[0]["seq"] == event["seq"]
+    assert restored[0]["type"] == "metric"

@@ -29,8 +29,10 @@ and post-run notes are signed on the node; failed post-checks change the run to 
 For owner-controlled nodes, a grant can now require human approval. The node creates a signed request, moves the A2A
 task to `input-required`, and waits. The hub's web inbox accepts an owner token to approve, deny, or reduce CPU, RAM,
 and timeout limits; only then does the node continue. Approval records survive hub restarts in SQLite or Firestore.
+The web app now has a live sweep view backed by persisted structured events and SSE. It shows job-to-node assignments,
+scheduler reasoning, node telemetry, live metric curves, corrections, approvals, and Guardian pre/post verdicts.
 
-Next up: live sweep progress in the web app, followed by Web Push and QR-based device pairing.
+Next up: versioned dataset staging between nodes, followed by Web Push and QR-based device pairing.
 Firestore support exists; Cloud Run deployment is not yet verified.
 
 ## Layout
@@ -151,8 +153,9 @@ Rows marked *planned* are design commitments, not yet implemented.
 | Category | Claimed Feature / Guardrail / Eval | Source File(s) & Line Numbers | Key Class / Function | Notes / Scope |
 |---|---|---|---|---|
 | Advanced Feature 1 | Multi-agent A2A | `node/a2a_server.py` (L27-L91), `node/agent_card.py` (L41-L62), `hub/app.py` (L120-L148), `cli/mesh.py` (L44-L68) | `MeshNodeExecutor`, `build_agent_card`, `relay`, `submit` | A2A v1.0 JSON-RPC via `a2a-sdk` 1.3.1. Agent Card with a hardware-capabilities extension. Streaming task updates. The hub relays raw A2A bytes |
-| Advanced Feature 2 | Multi-step planning + self-correction | `coordinator/scheduler.py`, `coordinator/sweep.py` | `choose_nodes_for_sweep`, `plan_sweep`, `run_sweep`, `CorrectionEvent` | Multi-job assignment and concurrent A2A execution work. Guardian `downsize` triggers a smaller-batch retry; NaN, OOM-after-run, widening and node-loss branches remain planned |
+| Advanced Feature 2 | Multi-step planning + self-correction | `coordinator/scheduler.py`, `coordinator/sweep.py` | `choose_nodes_for_sweep`, `plan_sweep`, `run_sweep`, `DashboardReporter`, `CorrectionEvent` | Multi-job assignment and concurrent A2A execution work. Structured assignment, status, metric, correction, and result events feed the live dashboard. Guardian `downsize` triggers a smaller-batch retry; other recovery branches remain planned |
 | Advanced Feature 3 | Human-in-the-loop approvals | `hub/app.py`, `hub/web.py`, `hub/ledger.py`, `node/daemon.py`, `node/a2a_server.py` | `create_approval`, `decide_approval`, `NodeDaemon.request_approval` | A signed node request pauses the A2A task in `input-required`; the token-protected web inbox can approve, deny, or reduce limits. Web Push, QR pairing, and LangGraph integration remain planned |
+| Web workflow | Live sweep dashboard | `hub/web.py`, `hub/app.py`, `hub/ledger.py`, `coordinator/sweep.py`, `cli/mesh.py` | `DashboardReporter`, `add_sweep_event`, `sweep_stream` | Persisted event history survives refresh/restart; SSE updates curves, job states, scheduling reasons, node load, corrections, approvals, and Guardian verdicts live |
 | Advanced Feature 4 | Long-term memory | `hub/ledger.py` (L15-L75) | `SqliteLedger`, `FirestoreLedger` | Runs and nodes survive hub restart (verified). Node throughput profiles and hyperparameter priors: *planned* |
 | Advanced Feature 5 | Hybrid cloud/local routing | *planned* `coordinator/router.py`, `node/guardian/` | — | Week 4. Guardian and Monitor on local Ollama; Planner and Reporter on Gemini |
 | Agent (per device) | Guardian pre/post verification | `node/guardian/precheck.py`, `node/guardian/postcheck.py`, `node/a2a_server.py`, `shared/schemas.py` | `Guardian.precheck`, `Guardian.postcheck`, `VerificationNote` | Deterministic grant, AST, live-memory and batch checks run before execution. Post-check validates exit/metrics, compares `result.json`, filters output and hashes artifacts. Both notes are Ed25519-signed; local-LLM scan remains planned |

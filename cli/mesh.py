@@ -13,6 +13,7 @@ import json
 import os
 import sys
 import uuid
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import httpx
@@ -24,6 +25,7 @@ from shared.schemas import JobManifest, TaskProfile
 
 HUB = os.environ.get("HUB_URL", "http://127.0.0.1:8080").rstrip("/")
 CODE_SUFFIXES = {".py", ".txt", ".json", ".yaml", ".yml", ".cfg"}
+UpdateFn = Callable[[dict], Awaitable[None]]
 
 
 def manifest_from_dir(job_dir: Path, image: str, params: dict, timeout_s: int, entrypoint: str = "train.py") -> JobManifest:
@@ -45,7 +47,8 @@ async def pick_node(hub: str, node_id: str | None) -> str:
     return online[0]
 
 
-async def submit(job: JobManifest, node_id: str, hub: str = HUB, on_event=print) -> dict | None:
+async def submit(job: JobManifest, node_id: str, hub: str = HUB, on_event=print,
+                 on_update: UpdateFn | None = None) -> dict | None:
     """Send the job over A2A; stream status/metrics; return the RunResult artifact (or rejection data)."""
     async with httpx.AsyncClient(timeout=None) as h:
         client = await create_client(f"{hub}/nodes/{node_id}", client_config=ClientConfig(httpx_client=h))
@@ -60,12 +63,26 @@ async def submit(job: JobManifest, node_id: str, hub: str = HUB, on_event=print)
                 if data and "metric" in data[0]:
                     m = data[0]["metric"]
                     on_event(f"  step {int(m['step'])}: " + ", ".join(f"{k}={v:.4g}" for k, v in m["metrics"].items()))
+                    if on_update:
+                        await on_update({"type": "metric", "job_id": job.job_id,
+                                         "node_id": node_id, "metric": m})
                 else:
-                    on_event(f"[{TaskState.Name(st.state).removeprefix('TASK_STATE_').lower()}] {text}")
+                    display_state = TaskState.Name(st.state).removeprefix("TASK_STATE_").lower()
+                    state = display_state.replace("_", "-")
+                    on_event(f"[{display_state}] {text}")
+                    if on_update:
+                        await on_update({"type": "status", "job_id": job.job_id,
+                                         "node_id": node_id, "state": state, "text": text})
                     if data and st.state in (TaskState.TASK_STATE_REJECTED, TaskState.TASK_STATE_INPUT_REQUIRED):
                         result = data[0]
+                        if on_update and "status" in result:
+                            await on_update({"type": "result", "job_id": job.job_id,
+                                             "node_id": node_id, "run": result})
             elif ev.HasField("artifact_update"):
                 result = get_data_parts(ev.artifact_update.artifact.parts)[0]
+                if on_update:
+                    await on_update({"type": "result", "job_id": job.job_id,
+                                     "node_id": node_id, "run": result})
         return result
 
 

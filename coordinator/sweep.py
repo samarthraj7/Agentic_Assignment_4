@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import math
+import time
 import uuid
 from collections.abc import Callable
 
@@ -40,6 +42,41 @@ class CorrectionEvent(BaseModel):
     corrected_params: dict[str, float | int | str | bool]
 
 
+def _json_safe(value):
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {key: _json_safe(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_json_safe(item) for item in value]
+    return value
+
+
+class DashboardReporter:
+    """Best-effort structured event publisher; dashboard failure never stops an experiment."""
+    def __init__(self, hub: str, sweep_id: str):
+        self.base = hub.rstrip("/")
+        self.sweep_id = sweep_id
+        self.client = httpx.AsyncClient(timeout=5)
+
+    async def _post(self, suffix: str, payload: dict) -> None:
+        try:
+            response = await self.client.post(
+                f"{self.base}/sweeps/{self.sweep_id}{suffix}", json=_json_safe(payload))
+            response.raise_for_status()
+        except (httpx.HTTPError, TypeError, ValueError):
+            pass
+
+    async def save(self, payload: dict) -> None:
+        await self._post("", payload)
+
+    async def event(self, payload: dict) -> None:
+        await self._post("/events", payload)
+
+    async def close(self) -> None:
+        await self.client.aclose()
+
+
 async def _get_nodes(hub: str) -> list[dict]:
     async with httpx.AsyncClient(timeout=10) as client:
         response = await client.get(f"{hub.rstrip('/')}/nodes")
@@ -53,8 +90,11 @@ def plan_sweep(sweep_id: str, configs: list[dict], task: TaskProfile,
     assignments: list[SweepAssignment] = []
     for index, (params, decision) in enumerate(zip(configs, decisions, strict=True), start=1):
         winner = next((c for c in decision.candidates if c.node_id == decision.selected_node_id), None)
-        reason = ""
-        if not winner:
+        if winner:
+            reason = (f"score={winner.score:g} from speed={winner.speed:g}, "
+                      f"availability={winner.availability:g}, reliability={winner.reliability:g}; "
+                      f"{'; '.join(winner.reasons)}")
+        else:
             rejected = [f"{c.name}: {', '.join(c.reasons)}" for c in decision.candidates]
             reason = "; ".join(rejected) or "no registered nodes"
         assignments.append(SweepAssignment(
@@ -75,6 +115,14 @@ async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfil
     sweep_id = uuid.uuid4().hex[:8]
     nodes = await _get_nodes(hub)
     assignments = plan_sweep(sweep_id, configs, task, nodes)
+    reporter = DashboardReporter(hub, sweep_id)
+    await reporter.save({
+        "sweep_id": sweep_id, "status": "running", "task_profile": task.model_dump(),
+        "assignments": [assignment.model_dump() for assignment in assignments],
+        "created_at": time.time(),
+    })
+    await reporter.event({"type": "sweep-start", "status": "running",
+                          "assignments": [assignment.model_dump() for assignment in assignments]})
 
     # Lazy import avoids coupling the pure planning module to the CLI at import time.
     from cli.mesh import submit
@@ -86,6 +134,7 @@ async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfil
             result = await submit(
                 job, assignment.node_id, hub,
                 on_event=lambda event: on_event(f"[{job.job_id}@{assignment.node_name}] {event}"),
+                on_update=lambda update: reporter.event({**update, "node_name": assignment.node_name}),
             )
             if result:
                 return RunResult.model_validate(result)
@@ -100,12 +149,15 @@ async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfil
             on_event(f"[{assignment.job_id}] unscheduled: {assignment.reason}")
             result = RunResult(job_id=assignment.job_id, node_id="", status="rejected",
                                reason=f"scheduler found no eligible node: {assignment.reason}")
+            await reporter.event({"type": "result", "job_id": assignment.job_id,
+                                  "node_id": "", "run": result.model_dump()})
             return [result], result
         job = base_job.model_copy(update={
             "job_id": assignment.job_id,
             "params": {**base_job.params, **assignment.params},
         })
         on_event(f"[{job.job_id}] assigned to {assignment.node_name} (fit={assignment.fit_score:g})")
+        await reporter.event({"type": "assignment", **assignment.model_dump()})
         first = await send_attempt(job, assignment)
         attempts = [first]
         if first.status == "input-required" and first.verification_notes:
@@ -118,6 +170,7 @@ async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfil
                     reason=note.reason, original_params=job.params, corrected_params=corrected_params,
                 )
                 corrections.append(correction)
+                await reporter.event({"type": "correction", **correction.model_dump()})
                 on_event(f"[{job.job_id}] correction: {note.reason}; retrying as {retry.job_id} "
                          f"with {note.suggested_params}")
                 final = await send_attempt(retry, assignment)
@@ -130,5 +183,10 @@ async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfil
     final_runs = [final for _, final in dispatched]
     completed = sum(run.status == "completed" for run in final_runs)
     status = "completed" if completed == len(final_runs) else ("partial" if completed else "failed")
-    return SweepOutcome(sweep_id=sweep_id, status=status, assignments=assignments,
-                        runs=runs, corrections=corrections)
+    outcome = SweepOutcome(sweep_id=sweep_id, status=status, assignments=assignments,
+                           runs=runs, corrections=corrections)
+    await reporter.save({**outcome.model_dump(), "completed_at": time.time()})
+    await reporter.event({"type": "sweep-complete", "status": status,
+                          "completed": completed, "total": len(final_runs)})
+    await reporter.close()
+    return outcome

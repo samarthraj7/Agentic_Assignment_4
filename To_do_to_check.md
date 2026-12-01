@@ -25,7 +25,7 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [ ] Scheduler fit score = hard rules (GPU / RAM / grant / hours) × speed × availability × reliability.
   - [x] GPU tasks land on GPU nodes; small tasks on idle CPU nodes; **no new work on a machine whose owner is busy**.
   - [ ] Re-balances mid-sweep when a node's load spikes or the owner becomes active (pause, or migrate from checkpoint).
-  - [ ] Sweep view shows *why* each task went to each node (fit-score breakdown).
+  - [x] Sweep view shows *why* each task went to each node (fit-score breakdown).
   - [ ] Measured: makespan and utilisation vs. round-robin assignment.
 - [ ] **Guardian agent on every device: verifies before and after each task**
   - [ ] **Pre-check:**
@@ -46,10 +46,11 @@ The only document kept current every week is the README's Capability-to-Code Map
     - [x] artifact hashes.
   - [x] Signs a `VerificationNote` (Ed25519 node key) attached to every RunResult.
   - [ ] Runs on a local Ollama model; falls back to rules-only (and logs it) when Ollama is missing.
-  - [ ] Guardian verdicts appear in the web app and in A2A task states (rejected / waiting-for-input).
+  - [x] Guardian verdicts appear in the web app and in A2A task states (rejected / waiting-for-input).
 - [ ] **Our own web app (no Telegram or Slack bot)**, served by the hub on Cloud Run
   - [ ] Mesh Chat: goal → plan → Start → progress → report.
-  - [ ] Sweep view: live curves (SSE), runs table, node map, Guardian and verifier verdicts.
+  - [x] Sweep view: persisted live curves (SSE), runs table, node map, scheduler reasons, Guardian and approval verdicts.
+  - [ ] Cross-node verifier verdicts appear in the Sweep view. *(Verifier not implemented yet.)*
   - [x] Approvals inbox: Approve / Deny / Approve-with-limit resumes the paused A2A job. *(LangGraph pending.)*
   - [ ] Web Push notifications. The app is installable (a PWA, added to the Home Screen on iPhone).
   - [ ] QR device pairing from `mesh join`; approvals signed by the paired device.

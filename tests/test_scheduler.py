@@ -65,6 +65,8 @@ def test_sweep_assignments_account_for_virtual_queue_load():
         "sweep123-01", "sweep123-02", "sweep123-03", "sweep123-04",
     ]
     assert all(assignment.node_id for assignment in assignments)
+    assert all("speed=" in assignment.reason and "availability=" in assignment.reason
+               for assignment in assignments)
 
 
 def test_hard_rules_explain_why_no_node_is_eligible():

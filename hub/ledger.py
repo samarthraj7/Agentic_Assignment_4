@@ -20,6 +20,9 @@ class SqliteLedger:
             self._db.execute("CREATE TABLE IF NOT EXISTS nodes (node_id TEXT PRIMARY KEY, data TEXT, updated REAL)")
             self._db.execute("CREATE TABLE IF NOT EXISTS runs (job_id TEXT, node_id TEXT, data TEXT, created REAL)")
             self._db.execute("CREATE TABLE IF NOT EXISTS approvals (approval_id TEXT PRIMARY KEY, data TEXT, updated REAL)")
+            self._db.execute("CREATE TABLE IF NOT EXISTS sweeps (sweep_id TEXT PRIMARY KEY, data TEXT, updated REAL)")
+            self._db.execute("""CREATE TABLE IF NOT EXISTS sweep_events
+                              (seq INTEGER PRIMARY KEY AUTOINCREMENT, sweep_id TEXT, data TEXT, created REAL)""")
 
     def upsert_node(self, node_id: str, record: dict) -> None:
         with self._lock, self._db:
@@ -59,6 +62,37 @@ class SqliteLedger:
             rows = self._db.execute("SELECT data FROM approvals ORDER BY updated DESC LIMIT ?", (limit,))
             return [json.loads(r[0]) for r in rows]
 
+    def upsert_sweep(self, sweep_id: str, record: dict) -> None:
+        with self._lock, self._db:
+            self._db.execute("INSERT OR REPLACE INTO sweeps VALUES (?, ?, ?)",
+                             (sweep_id, json.dumps(record), time.time()))
+
+    def get_sweep(self, sweep_id: str) -> dict | None:
+        with self._lock:
+            row = self._db.execute("SELECT data FROM sweeps WHERE sweep_id = ?", (sweep_id,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def list_sweeps(self, limit: int = 25) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT data FROM sweeps ORDER BY updated DESC LIMIT ?", (limit,))
+            return [json.loads(r[0]) for r in rows]
+
+    def add_sweep_event(self, sweep_id: str, event: dict) -> dict:
+        created = time.time()
+        with self._lock, self._db:
+            cursor = self._db.execute("INSERT INTO sweep_events (sweep_id, data, created) VALUES (?, ?, ?)",
+                                      (sweep_id, json.dumps(event), created))
+            seq = cursor.lastrowid
+        return {**event, "seq": seq, "created_at": created}
+
+    def list_sweep_events(self, sweep_id: str, after: int = 0, limit: int = 5000) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT seq, data, created FROM sweep_events WHERE sweep_id = ? AND seq > ? ORDER BY seq LIMIT ?",
+                (sweep_id, after, limit),
+            )
+            return [{**json.loads(data), "seq": seq, "created_at": created} for seq, data, created in rows]
+
 
 class FirestoreLedger:
     def __init__(self):
@@ -96,6 +130,33 @@ class FirestoreLedger:
         query = (self._db.collection("approvals").order_by(
             "_updated", direction=firestore.Query.DESCENDING).limit(limit))
         return [{k: v for k, v in doc.to_dict().items() if k != "_updated"} for doc in query.stream()]
+
+    def upsert_sweep(self, sweep_id: str, record: dict) -> None:
+        self._db.collection("sweeps").document(sweep_id).set({**record, "_updated": time.time()})
+
+    def get_sweep(self, sweep_id: str) -> dict | None:
+        snap = self._db.collection("sweeps").document(sweep_id).get()
+        return {k: v for k, v in snap.to_dict().items() if k != "_updated"} if snap.exists else None
+
+    def list_sweeps(self, limit: int = 25) -> list[dict]:
+        from google.cloud import firestore
+        query = (self._db.collection("sweeps").order_by(
+            "_updated", direction=firestore.Query.DESCENDING).limit(limit))
+        return [{k: v for k, v in doc.to_dict().items() if k != "_updated"} for doc in query.stream()]
+
+    def add_sweep_event(self, sweep_id: str, event: dict) -> dict:
+        created = time.time()
+        ref = self._db.collection("sweep_events").document()
+        # Firestore document IDs provide a stable cursor for persisted history; timestamp orders the stream.
+        stored = {**event, "seq": time.time_ns(), "created_at": created, "sweep_id": sweep_id}
+        ref.set(stored)
+        return stored
+
+    def list_sweep_events(self, sweep_id: str, after: int = 0, limit: int = 5000) -> list[dict]:
+        from google.cloud import firestore
+        query = (self._db.collection("sweep_events").where("sweep_id", "==", sweep_id)
+                 .where("seq", ">", after).order_by("seq").limit(limit))
+        return [doc.to_dict() for doc in query.stream()]
 
 
 def make_ledger():

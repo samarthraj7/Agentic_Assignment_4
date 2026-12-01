@@ -15,6 +15,7 @@ import hashlib
 import secrets
 import time
 import uuid
+from collections import defaultdict
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse, StreamingResponse
@@ -27,6 +28,7 @@ from shared.signing import node_id_for, verify
 
 MAX_CLOCK_SKEW_S = 120
 HOP_HEADERS = {"host", "content-length", "connection", "transfer-encoding", "keep-alive", "upgrade"}
+SWEEP_EVENT_TYPES = {"sweep-start", "assignment", "status", "metric", "correction", "result", "sweep-complete"}
 
 
 class Tunnel:
@@ -44,6 +46,7 @@ def create_app(ledger=None) -> FastAPI:
     app = FastAPI(title="ExperimentMesh Hub")
     app.state.ledger = ledger or make_ledger()
     tunnels: dict[str, Tunnel] = {}
+    sweep_subscribers: dict[str, set[asyncio.Queue]] = defaultdict(set)
 
     def _verified(body: dict, pub: str) -> dict:
         payload, sig = body.get("payload"), body.get("signature", "")
@@ -117,6 +120,83 @@ def create_app(ledger=None) -> FastAPI:
     @app.get("/runs")
     async def runs(limit: int = 50):
         return app.state.ledger.list_runs(limit)
+
+    @app.post("/sweeps/{sweep_id}")
+    async def save_sweep(sweep_id: str, body: dict):
+        if not sweep_id or len(sweep_id) > 64 or body.get("sweep_id") not in (None, sweep_id):
+            raise HTTPException(422, "invalid sweep_id")
+        if body.get("status") not in ("running", "completed", "partial", "failed"):
+            raise HTTPException(422, "invalid sweep status")
+        if len(json.dumps(body)) > 1_000_000:
+            raise HTTPException(413, "sweep record too large")
+        existing = app.state.ledger.get_sweep(sweep_id) or {}
+        record = {**existing, **body, "sweep_id": sweep_id, "updated_at": time.time()}
+        record.setdefault("created_at", record["updated_at"])
+        app.state.ledger.upsert_sweep(sweep_id, record)
+        return record
+
+    @app.get("/sweeps")
+    async def sweeps(limit: int = 25):
+        return app.state.ledger.list_sweeps(min(max(limit, 1), 100))
+
+    @app.get("/sweeps/{sweep_id}")
+    async def sweep(sweep_id: str):
+        record = app.state.ledger.get_sweep(sweep_id)
+        if not record:
+            raise HTTPException(404, "unknown sweep")
+        return record
+
+    @app.post("/sweeps/{sweep_id}/events")
+    async def add_sweep_event(sweep_id: str, body: dict):
+        if not app.state.ledger.get_sweep(sweep_id):
+            raise HTTPException(404, "unknown sweep")
+        if body.get("type") not in SWEEP_EVENT_TYPES:
+            raise HTTPException(422, "invalid sweep event type")
+        if len(json.dumps(body)) > 256_000:
+            raise HTTPException(413, "sweep event too large")
+        stored = app.state.ledger.add_sweep_event(sweep_id, {**body, "sweep_id": sweep_id})
+        for queue in tuple(sweep_subscribers[sweep_id]):
+            if queue.full():
+                queue.get_nowait()
+            queue.put_nowait(stored)
+        return stored
+
+    @app.get("/sweeps/{sweep_id}/events")
+    async def sweep_events(sweep_id: str, after: int = 0, limit: int = 5000):
+        if not app.state.ledger.get_sweep(sweep_id):
+            raise HTTPException(404, "unknown sweep")
+        return app.state.ledger.list_sweep_events(sweep_id, after, min(max(limit, 1), 5000))
+
+    @app.get("/sweeps/{sweep_id}/stream")
+    async def sweep_stream(sweep_id: str, request: Request, after: int = 0):
+        if not app.state.ledger.get_sweep(sweep_id):
+            raise HTTPException(404, "unknown sweep")
+
+        async def events():
+            queue: asyncio.Queue = asyncio.Queue(maxsize=256)
+            sweep_subscribers[sweep_id].add(queue)
+            cursor = after
+            try:
+                for event in app.state.ledger.list_sweep_events(sweep_id, after):
+                    cursor = max(cursor, int(event["seq"]))
+                    yield f"id: {event['seq']}\nevent: sweep\ndata: {json.dumps(event)}\n\n"
+                while not await request.is_disconnected():
+                    try:
+                        event = await asyncio.wait_for(queue.get(), timeout=15)
+                    except asyncio.TimeoutError:
+                        yield ": keep-alive\n\n"
+                        continue
+                    if int(event["seq"]) <= cursor:
+                        continue
+                    cursor = int(event["seq"])
+                    yield f"id: {event['seq']}\nevent: sweep\ndata: {json.dumps(event)}\n\n"
+            finally:
+                sweep_subscribers[sweep_id].discard(queue)
+                if not sweep_subscribers[sweep_id]:
+                    sweep_subscribers.pop(sweep_id, None)
+
+        return StreamingResponse(events(), media_type="text/event-stream",
+                                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
     @app.post("/approvals")
     async def create_approval(body: dict):
