@@ -1,6 +1,8 @@
 """Deterministic, explainable hardware- and load-aware node selection."""
 from __future__ import annotations
 
+from copy import deepcopy
+
 from shared.schemas import FitScore, NodeCapabilities, SchedulingDecision, TaskProfile, Telemetry
 
 
@@ -58,3 +60,21 @@ def choose_node(task: TaskProfile, nodes: list[dict]) -> SchedulingDecision:
         selected_node_name=winner.name if winner else None,
         candidates=sorted(candidates, key=lambda candidate: candidate.score, reverse=True),
     )
+
+
+def choose_nodes_for_sweep(tasks: list[TaskProfile], nodes: list[dict]) -> list[SchedulingDecision]:
+    """Assign a sweep while accounting for jobs already assigned in this planning pass."""
+    virtual_nodes = deepcopy(nodes)
+    decisions: list[SchedulingDecision] = []
+    for task in tasks:
+        decision = choose_node(task, virtual_nodes)
+        decisions.append(decision)
+        if not decision.selected_node_id:
+            continue
+        selected = next(node for node in virtual_nodes if node["node_id"] == decision.selected_node_id)
+        caps = NodeCapabilities.model_validate(selected["capabilities"])
+        telemetry = Telemetry.model_validate(selected.get("telemetry") or _fallback_telemetry(caps))
+        selected["telemetry"] = telemetry.model_copy(
+            update={"running_jobs": telemetry.running_jobs + 1}
+        ).model_dump()
+    return decisions

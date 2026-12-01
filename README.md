@@ -18,16 +18,18 @@ and node controls. CSCI 599 Assignment 4 capstone.
 Nodes now also send signed live-load telemetry. `mesh-sim` launches three real node daemons with controlled CPU,
 busy-owner and simulated-GPU profiles. The hub's hardware-aware Scheduler returns an explainable fit-score decision:
 GPU work goes to the GPU profile, small CPU work goes to the idle CPU, and the busy-owner node is skipped.
+The coordinator can now plan a multi-job sweep, account for the assignments already queued on each node, dispatch
+the jobs concurrently over A2A, stream their metrics, and collect one sweep outcome.
 
-Next up: make the coordinator dispatch a multi-job sweep from these scheduling decisions, then add the first real
-self-correction branch and deterministic Guardian checks. Firestore support exists; Cloud Run deployment is not yet verified.
+Next up: add the first real self-correction branch and deterministic Guardian checks, followed by an approval pause.
+Firestore support exists; Cloud Run deployment is not yet verified.
 
 ## Layout
 ```
 shared/   schemas.py (wire contracts) · signing.py (Ed25519 node identity)
 node/     daemon.py · a2a_server.py · agent_card.py · policy/grants.py · executor/sandbox.py
 hub/      app.py (registry, ledger API, A2A relay over WebSocket) · ledger.py (SQLite | Firestore)
-coordinator/ scheduler.py (hard rules and explainable fit score)
+coordinator/ scheduler.py (fit score) · sweep.py (plan, concurrent A2A dispatch, collect)
 sim/      mesh_sim.py · controlled node profiles · three-node scenario
 cli/      mesh.py (nodes, runs, submit)
 jobs/     smoke/ (stdlib test job) · fashion_mnist/ (PyTorch CPU) · Dockerfile.torch-cpu
@@ -71,6 +73,11 @@ MESH_DB=mesh.db .venv/bin/uvicorn hub.app:create_app --factory --port 8080
 curl -s http://127.0.0.1:8080/schedule \
   -H 'content-type: application/json' \
   -d '{"needs_gpu":true,"est_ram_gb":4,"est_compute":"large"}'
+
+# run four jobs; virtual queue load spreads them across eligible nodes
+.venv/bin/python -m cli.mesh sweep jobs/smoke \
+  --configs '[{"lr":0.1},{"lr":0.2},{"lr":0.3},{"lr":0.4}]' \
+  --profile '{"needs_gpu":false,"est_ram_gb":1,"est_compute":"small"}'
 ```
 
 **Two laptops:** run the hub where both can reach it (Cloud Run, or one laptop on the same Wi-Fi), then point each node's `HUB_URL` at it.
@@ -117,12 +124,12 @@ Rows marked *planned* are design commitments, not yet implemented.
 | Category | Claimed Feature / Guardrail / Eval | Source File(s) & Line Numbers | Key Class / Function | Notes / Scope |
 |---|---|---|---|---|
 | Advanced Feature 1 | Multi-agent A2A | `node/a2a_server.py` (L27-L91), `node/agent_card.py` (L41-L62), `hub/app.py` (L120-L148), `cli/mesh.py` (L44-L68) | `MeshNodeExecutor`, `build_agent_card`, `relay`, `submit` | A2A v1.0 JSON-RPC via `a2a-sdk` 1.3.1. Agent Card with a hardware-capabilities extension. Streaming task updates. The hub relays raw A2A bytes |
-| Advanced Feature 2 | Multi-step planning + self-correction | `coordinator/scheduler.py` (L12-L60); *planned* `coordinator/graph.py` | `score_node`, `choose_node` | Explainable assignment is implemented and tested. Planner, execution loop, re-balancing and self-correction are not yet implemented |
+| Advanced Feature 2 | Multi-step planning + self-correction | `coordinator/scheduler.py` (L12-L80), `coordinator/sweep.py` (L17-L98); *planned* adaptation loop | `score_node`, `choose_nodes_for_sweep`, `plan_sweep`, `run_sweep` | Multi-job plan, load-aware assignment, concurrent A2A execution and collection are implemented. Failure-driven revision is not yet implemented |
 | Advanced Feature 3 | Human-in-the-loop approvals | *planned* `coordinator/graph.py`, `hub/approvals.py`, `web/` (Approvals inbox, Web Push, QR pairing) | — | Week 3–4. LangGraph `interrupt()` ↔ A2A waiting-for-input state; our own web app, no third-party bot |
 | Advanced Feature 4 | Long-term memory | `hub/ledger.py` (L15-L75) | `SqliteLedger`, `FirestoreLedger` | Runs and nodes survive hub restart (verified). Node throughput profiles and hyperparameter priors: *planned* |
 | Advanced Feature 5 | Hybrid cloud/local routing | *planned* `coordinator/router.py`, `node/guardian/` | — | Week 4. Guardian and Monitor on local Ollama; Planner and Reporter on Gemini |
 | Agent (per device) | Guardian pre/post verification | *planned* `node/guardian/precheck.py`, `node/guardian/postcheck.py` | — | Week 3 (rule-based) → week 4 (+ local LLM). Signs a VerificationNote |
-| Scheduling | Hardware- and load-aware task division | `shared/schemas.py` (L28-L70), `node/telemetry.py` (L13-L49), `coordinator/scheduler.py` (L12-L60), `hub/app.py` (L74-L94) | `TaskProfile`, `Telemetry`, `collect_telemetry`, `score_node`, `choose_node` | Signed heartbeats and fit score are implemented. Real owner-activity detection and automatic sweep dispatch remain planned |
+| Scheduling | Hardware- and load-aware task division | `shared/schemas.py` (L28-L70), `node/telemetry.py` (L13-L49), `coordinator/scheduler.py` (L12-L80), `coordinator/sweep.py` (L40-L98), `hub/app.py` (L74-L94) | `TaskProfile`, `Telemetry`, `collect_telemetry`, `score_node`, `choose_nodes_for_sweep`, `run_sweep` | Signed heartbeats, explainable scoring and automatic sweep dispatch are implemented. Real owner-activity detection and mid-run re-balancing remain planned |
 | Testing tool | Multi-node simulator | `sim/mesh_sim.py` (L19-L68), `sim/profiles/`, `sim/scenarios/three-nodes.json`, `tests/test_scheduler.py` | `load_scenario`, `main` | Runs real node daemons with labelled simulated hardware/load. Healthy and busy-owner scheduling are verified; fault behaviors remain planned |
 | Guardrail 1 | Sandbox isolation | `node/executor/sandbox.py` (L66-L114) | `run_job`, `_run_docker` | Network off, read-only code, runs as `nobody`, Linux capabilities dropped, limits on processes, memory and CPU, timeout. Refuses to run without Docker |
 | Guardrail 2 | Owner permission scoping | `node/policy/grants.py` (L10-L30), `node/a2a_server.py` (L54-L60) | `check_grant` | Image allowlist, time, CPU, memory, daily quota, allowed hours, expiry. Checked before the sandbox |

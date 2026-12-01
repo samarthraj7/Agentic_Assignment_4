@@ -2,6 +2,7 @@
 
   python -m cli.mesh nodes
   python -m cli.mesh submit jobs/smoke --params '{"lr": 0.3}' [--node NODE_ID] [--image python:3.12-slim]
+  python -m cli.mesh sweep jobs/smoke --configs '[{"lr":0.1},{"lr":0.2}]'
   python -m cli.mesh runs
 """
 from __future__ import annotations
@@ -19,7 +20,7 @@ from a2a.client import ClientConfig, create_client
 from a2a.helpers.proto_helpers import get_data_parts, new_data_part
 from a2a.types import Message, Role, SendMessageRequest, TaskState
 
-from shared.schemas import JobManifest
+from shared.schemas import JobManifest, TaskProfile
 
 HUB = os.environ.get("HUB_URL", "http://127.0.0.1:8080").rstrip("/")
 CODE_SUFFIXES = {".py", ".txt", ".json", ".yaml", ".yml", ".cfg"}
@@ -79,11 +80,27 @@ def main(argv=None) -> None:
     s.add_argument("--params", default="{}")
     s.add_argument("--image", default="python:3.12-slim")
     s.add_argument("--timeout", type=int, default=600)
+    w = sub.add_parser("sweep")
+    w.add_argument("job_dir", type=Path)
+    w.add_argument("--configs", required=True, help="JSON list of parameter dictionaries")
+    w.add_argument("--profile", default="{}", help="JSON TaskProfile scheduling hints")
+    w.add_argument("--image", default="python:3.12-slim")
+    w.add_argument("--timeout", type=int, default=600)
     args = ap.parse_args(argv)
 
     if args.cmd in ("nodes", "runs"):
         print(json.dumps(httpx.get(f"{HUB}/{args.cmd}").json(), indent=2))
         return
+    if args.cmd == "sweep":
+        from coordinator.sweep import run_sweep
+        configs = json.loads(args.configs)
+        if not isinstance(configs, list) or not all(isinstance(item, dict) for item in configs):
+            raise SystemExit("--configs must be a JSON list of objects")
+        base = manifest_from_dir(args.job_dir, args.image, {}, args.timeout)
+        outcome = asyncio.run(run_sweep(base, configs, TaskProfile.model_validate_json(args.profile), HUB))
+        print(json.dumps(outcome.model_dump(), indent=2))
+        sys.exit(0 if outcome.status == "completed" else 1)
+
     job = manifest_from_dir(args.job_dir, args.image, json.loads(args.params), args.timeout)
     node_id = asyncio.run(pick_node(HUB, args.node))
     print(f"submitting job {job.job_id} to node {node_id} via {HUB}")

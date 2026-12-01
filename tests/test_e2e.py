@@ -10,10 +10,12 @@ import pytest
 import uvicorn
 
 from cli.mesh import manifest_from_dir, submit
+from coordinator.sweep import run_sweep
 from hub.app import create_app
 from hub.ledger import SqliteLedger
 from node.daemon import NodeDaemon
 from node.executor import sandbox
+from shared.schemas import TaskProfile
 from shared.signing import load_or_create_key, node_id_for, public_b64, sign
 
 ROOT = Path(__file__).parent.parent
@@ -79,6 +81,14 @@ def test_job_end_to_end_over_a2a_relay(hub, tmp_path, monkeypatch):
             result = await submit(job, daemon.node_id, hub, on_event=events.append)
             assert result["status"] == "completed" and len(result["metrics"]) == 3
             assert sum("step" in e for e in events) == 3  # metrics streamed through the relay
+
+            sweep = await run_sweep(job, [
+                {"lr": 0.1, "epochs": 2, "sleep": 0},
+                {"lr": 0.2, "epochs": 2, "sleep": 0},
+            ], TaskProfile(), hub, on_event=events.append)
+            assert sweep.status == "completed"
+            assert len(sweep.assignments) == 2 and len(sweep.runs) == 2
+            assert {assignment.node_id for assignment in sweep.assignments} == {daemon.node_id}
 
             bad = job.model_copy(update={"image": "evil/miner", "job_id": "bad1"})
             rejected = await submit(bad, daemon.node_id, hub, on_event=events.append)

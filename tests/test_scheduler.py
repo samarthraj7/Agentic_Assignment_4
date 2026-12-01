@@ -4,7 +4,8 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from coordinator.scheduler import choose_node, score_node
+from coordinator.scheduler import choose_node, choose_nodes_for_sweep, score_node
+from coordinator.sweep import plan_sweep
 from node.telemetry import load_simulated_profile
 from shared.schemas import TaskProfile, Telemetry
 
@@ -44,6 +45,26 @@ def test_small_cpu_task_uses_idle_cpu_instead_of_gpu():
     ])
     assert decision.selected_node_id == "idle"
     assert decision.candidates[0].score > decision.candidates[1].score
+
+
+def test_sweep_assignments_account_for_virtual_queue_load():
+    nodes = [
+        _node("idle", "idle-cpu.json"),
+        _node("busy", "busy-cpu.json"),
+        _node("gpu", "gpu-box.json"),
+    ]
+    decisions = choose_nodes_for_sweep([TaskProfile()] * 4, nodes)
+    selected = [decision.selected_node_id for decision in decisions]
+    assert selected.count("idle") == 2
+    assert selected.count("gpu") == 2
+    assert "busy" not in selected
+
+    assignments = plan_sweep("sweep123", [{"lr": value} for value in (0.1, 0.2, 0.3, 0.4)],
+                             TaskProfile(), nodes)
+    assert [assignment.job_id for assignment in assignments] == [
+        "sweep123-01", "sweep123-02", "sweep123-03", "sweep123-04",
+    ]
+    assert all(assignment.node_id for assignment in assignments)
 
 
 def test_hard_rules_explain_why_no_node_is_eligible():
