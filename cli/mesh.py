@@ -21,6 +21,7 @@ from a2a.client import ClientConfig, create_client
 from a2a.helpers.proto_helpers import get_data_parts, new_data_part
 from a2a.types import Message, Role, SendMessageRequest, TaskState
 
+from shared.card_trust import card_verifier
 from shared.schemas import JobManifest, TaskProfile
 
 HUB = os.environ.get("HUB_URL", "http://127.0.0.1:8080").rstrip("/")
@@ -51,7 +52,13 @@ async def submit(job: JobManifest, node_id: str, hub: str = HUB, on_event=print,
                  on_update: UpdateFn | None = None) -> dict | None:
     """Send the job over A2A; stream status/metrics; return the RunResult artifact (or rejection data)."""
     async with httpx.AsyncClient(timeout=None) as h:
-        client = await create_client(f"{hub}/nodes/{node_id}", client_config=ClientConfig(httpx_client=h))
+        nodes = (await h.get(f"{hub}/nodes")).json()
+        pub = next((n["public_key"] for n in nodes if n["node_id"] == node_id), None)
+        if pub is None:
+            raise LookupError(f"node {node_id} is not registered")
+        # Refuses unsigned, tampered, or substituted Agent Cards (SignatureVerificationError).
+        client = await create_client(f"{hub}/nodes/{node_id}", client_config=ClientConfig(httpx_client=h),
+                                     signature_verifier=card_verifier(node_id, pub))
         req = SendMessageRequest(message=Message(message_id=uuid.uuid4().hex, role=Role.ROLE_USER,
                                                  parts=[new_data_part(job.model_dump())]))
         result = None

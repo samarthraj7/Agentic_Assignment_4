@@ -27,6 +27,7 @@ from node.agent_card import build_agent_card, detect_capabilities
 from node.guardian import Guardian
 from node.telemetry import collect_telemetry, load_simulated_profile
 from shared.schemas import ApprovalRequest, Grant, JobManifest, RunResult, Telemetry, VerificationNote
+from shared.card_trust import sign_card
 from shared.signing import load_or_create_key, node_id_for, public_b64, sign
 
 log = logging.getLogger("mesh.node")
@@ -58,7 +59,8 @@ class NodeDaemon:
         self.grant = load_grant(home, name)
         self.simulated = load_simulated_profile(os.environ.get("MESH_SIM_PROFILE"))
         self.caps = self.simulated.capabilities if self.simulated else detect_capabilities()
-        self.card = build_agent_card(name, f"{self.hub_url}/nodes/{self.node_id}{RPC_PATH}", self.caps)
+        self.card = sign_card(build_agent_card(name, f"{self.hub_url}/nodes/{self.node_id}{RPC_PATH}", self.caps),
+                              self.key, self.node_id)
         self.local_port = _free_port()
         self.http = httpx.AsyncClient(timeout=None)
         self.telemetry_interval = max(1.0, float(os.environ.get("MESH_TELEMETRY_INTERVAL", "5")))
