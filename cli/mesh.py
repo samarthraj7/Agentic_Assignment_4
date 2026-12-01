@@ -110,6 +110,8 @@ def main(argv=None) -> None:
     w.add_argument("--profile", default="{}", help="JSON TaskProfile scheduling hints")
     w.add_argument("--image", default="python:3.12-slim")
     w.add_argument("--timeout", type=int, default=600)
+    w.add_argument("--objective", default="loss:min", help="metric:min|max used to rank and verify results")
+    w.add_argument("--verify-top-k", type=int, default=1, help="re-run the best k results on other nodes")
     args = ap.parse_args(argv)
 
     if args.cmd in ("nodes", "runs"):
@@ -121,7 +123,9 @@ def main(argv=None) -> None:
         if not isinstance(configs, list) or not all(isinstance(item, dict) for item in configs):
             raise SystemExit("--configs must be a JSON list of objects")
         base = manifest_from_dir(args.job_dir, args.image, {}, args.timeout)
-        outcome = asyncio.run(run_sweep(base, configs, TaskProfile.model_validate_json(args.profile), HUB))
+        from coordinator.verify import Objective
+        outcome = asyncio.run(run_sweep(base, configs, TaskProfile.model_validate_json(args.profile), HUB,
+                                        objective=Objective.parse(args.objective), verify_top_k=args.verify_top_k))
         print(json.dumps(outcome.model_dump(), indent=2))
         sys.exit(0 if outcome.status == "completed" else 1)
 

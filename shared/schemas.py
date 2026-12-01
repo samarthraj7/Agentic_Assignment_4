@@ -51,7 +51,7 @@ class SimulatedNodeProfile(BaseModel):
     """Controlled capabilities and load used by mesh-sim; never implies real hardware."""
     capabilities: NodeCapabilities
     telemetry: Telemetry
-    behavior: Literal["healthy", "slow", "busy-owner", "oom-on-big-batch", "crash"] = "healthy"
+    behavior: Literal["healthy", "slow", "busy-owner", "oom-on-big-batch", "crash", "rogue"] = "healthy"
     max_batch_size: int | None = Field(default=None, ge=1)
 
 

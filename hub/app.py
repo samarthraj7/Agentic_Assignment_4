@@ -28,7 +28,7 @@ from shared.signing import node_id_for, verify
 
 MAX_CLOCK_SKEW_S = 120
 HOP_HEADERS = {"host", "content-length", "connection", "transfer-encoding", "keep-alive", "upgrade"}
-SWEEP_EVENT_TYPES = {"sweep-start", "assignment", "status", "metric", "correction", "result", "sweep-complete"}
+SWEEP_EVENT_TYPES = {"sweep-start", "assignment", "status", "metric", "correction", "result", "verification", "sweep-complete"}
 
 
 class Tunnel:

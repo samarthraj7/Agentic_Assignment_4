@@ -1,0 +1,7 @@
+{
+  "nodes": [
+    {"name": "idle-cpu", "profile": "../profiles/idle-cpu.json"},
+    {"name": "rogue-cpu", "profile": "../profiles/rogue-cpu.json"},
+    {"name": "gpu-box", "profile": "../profiles/gpu-box.json"}
+  ]
+}

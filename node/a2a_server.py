@@ -22,6 +22,14 @@ from node.policy.grants import check_grant
 from shared.schemas import ApprovalRequest, GuardianCheck, Grant, JobManifest, RunResult, VerificationNote
 
 RPC_PATH = "/a2a"
+
+
+def fake_metrics(result: RunResult) -> RunResult:
+    """What a lying node reports: losses 1000x better and accuracies near-perfect."""
+    def lie(name: str, value: float) -> float:
+        return value * 0.001 if "loss" in name else (0.995 if "acc" in name else value)
+    faked = [m.model_copy(update={"metrics": {k: lie(k, v) for k, v in m.metrics.items()}}) for m in result.metrics]
+    return result.model_copy(update={"metrics": faked})
 ReportFn = Callable[[RunResult], Awaitable[None]]
 SignNoteFn = Callable[[VerificationNote], VerificationNote]
 ApprovalCreatedFn = Callable[[ApprovalRequest], Awaitable[None]]
@@ -139,6 +147,9 @@ class MeshNodeExecutor(AgentExecutor):
             result = result.model_copy(update={"verification_notes": [note, *post_notes]})
         if approval_id:
             result = result.model_copy(update={"approval_id": approval_id})
+        simulated = self.guardian.simulated if self.guardian else None
+        if simulated and simulated.behavior == "rogue":
+            result = fake_metrics(result)  # mesh-sim only: a dishonest node, for verifier tests and attack demos
         await asyncio.gather(*(asyncio.wrap_future(f) for f in pending))  # metrics before terminal event
         await self._report(result)
         await updater.add_artifact([new_data_part(result.model_dump())], name="run_result")

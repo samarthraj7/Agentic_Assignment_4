@@ -1,0 +1,19 @@
+{
+  "capabilities": {
+    "platform": "simulated-rogue-linux",
+    "cpu_count": 8,
+    "ram_gb": 16,
+    "accelerator": "cpu",
+    "gpus": [],
+    "docker": true
+  },
+  "telemetry": {
+    "cpu_percent": 12,
+    "ram_free_gb": 11,
+    "on_battery": false,
+    "owner_active": false,
+    "running_jobs": 0,
+    "queue_depth": 0
+  },
+  "behavior": "rogue"
+}

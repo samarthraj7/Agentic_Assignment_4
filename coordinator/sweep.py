@@ -11,6 +11,7 @@ import httpx
 from pydantic import BaseModel, Field
 
 from coordinator.scheduler import choose_nodes_for_sweep
+from coordinator.verify import Objective, VerificationResult, rank, verify_run
 from shared.schemas import JobManifest, RunResult, TaskProfile
 
 EventFn = Callable[[str], None]
@@ -31,6 +32,9 @@ class SweepOutcome(BaseModel):
     assignments: list[SweepAssignment] = Field(default_factory=list)
     runs: list[RunResult] = Field(default_factory=list)
     corrections: list["CorrectionEvent"] = Field(default_factory=list)
+    objective: Objective | None = None
+    verifications: list[VerificationResult] = Field(default_factory=list)
+    best_job_id: str | None = None  # best result that reproduced on independent hardware
 
 
 class CorrectionEvent(BaseModel):
@@ -109,7 +113,8 @@ def plan_sweep(sweep_id: str, configs: list[dict], task: TaskProfile,
 
 
 async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfile,
-                    hub: str, on_event: EventFn = print) -> SweepOutcome:
+                    hub: str, on_event: EventFn = print, objective: Objective | None = None,
+                    verify_top_k: int = 1, rel_tol: float = 0.05) -> SweepOutcome:
     if not configs:
         raise ValueError("a sweep requires at least one configuration")
     sweep_id = uuid.uuid4().hex[:8]
@@ -128,8 +133,10 @@ async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfil
     from cli.mesh import submit
 
     corrections: list[CorrectionEvent] = []
+    params_by_job: dict[str, dict] = {}  # final params actually run, including corrected retries
 
     async def send_attempt(job: JobManifest, assignment: SweepAssignment) -> RunResult:
+        params_by_job[job.job_id] = job.params
         try:
             result = await submit(
                 job, assignment.node_id, hub,
@@ -183,8 +190,36 @@ async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfil
     final_runs = [final for _, final in dispatched]
     completed = sum(run.status == "completed" for run in final_runs)
     status = "completed" if completed == len(final_runs) else ("partial" if completed else "failed")
+
+    # Cross-node verification of the top-k completed results on different hardware.
+    objective = objective or Objective()
+    verifications: list[VerificationResult] = []
+    candidates = rank(final_runs, objective)[:max(0, verify_top_k)]
+    if candidates:
+        fresh_nodes = await _get_nodes(hub)
+        for original in candidates:
+            counter = iter(range(1, 10))
+
+            async def rerun(orig: RunResult, node_id: str, node_name: str) -> RunResult:
+                job = base_job.model_copy(update={"job_id": f"{orig.job_id}-v{next(counter)}",
+                                                  "params": params_by_job.get(orig.job_id, base_job.params)})
+                assignment = SweepAssignment(job_id=job.job_id, node_id=node_id, node_name=node_name,
+                                             params=job.params, reason=f"cross-node verification of {orig.job_id}")
+                await reporter.event({"type": "assignment", **assignment.model_dump()})
+                on_event(f"[{orig.job_id}] verifying on {node_name} as {job.job_id}")
+                rerun_result = await send_attempt(job, assignment)
+                runs.append(rerun_result)
+                return rerun_result
+
+            verification = await verify_run(original, objective, task, fresh_nodes, rerun, rel_tol=rel_tol)
+            verifications.append(verification)
+            await reporter.event({"type": "verification", **verification.model_dump()})
+            on_event(f"[{original.job_id}] cross-node {verification.verdict}: {verification.reason}")
+    best = next((v.job_id for v in verifications if v.verdict == "reproduced"), None)
+
     outcome = SweepOutcome(sweep_id=sweep_id, status=status, assignments=assignments,
-                           runs=runs, corrections=corrections)
+                           runs=runs, corrections=corrections, objective=objective,
+                           verifications=verifications, best_job_id=best)
     await reporter.save({**outcome.model_dump(), "completed_at": time.time()})
     await reporter.event({"type": "sweep-complete", "status": status,
                           "completed": completed, "total": len(final_runs)})
