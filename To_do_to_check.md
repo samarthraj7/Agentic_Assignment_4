@@ -60,7 +60,7 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [x] `mesh-sim`: N real node daemons with simulated hardware.
     - [ ] Behaviours: healthy, slow, busy-owner, sleeps-at-40%, crashes, oom-on-big-batch, rogue, offline-then-back.
     - [ ] YAML scenarios that produce pass/fail plus metrics.
-  - [ ] `mesh doctor`: Docker, hub reachability, grant, clock skew, Ollama, GPU visibility.
+  - [x] `mesh doctor`: Docker, hub reachability, grant, clock skew, Ollama, GPU visibility (real local run recorded 2026-12-01).
 - [ ] *(optional)* MCP server so Claude Code / Codex can call `run_sweep`, `status`, `get_report`.
 
 ---
@@ -121,7 +121,7 @@ The only document kept current every week is the README's Capability-to-Code Map
 - [ ] No in-process-only state used as the system of record on Cloud Run (live tunnels are fine: nodes reconnect)
 - [ ] Single hub instance on Cloud Run (`max-instances=1`), documented
 - [ ] `deploy/cloudrun.yaml` or a deploy script committed
-- [x] Docker installed locally; `pytest` passes **with** the Docker tests (86 passed on 2026-12-01)
+- [x] Docker installed locally; `pytest` passes **with** the Docker tests (88 passed on 2026-12-01)
 - [x] `docker compose -f deploy/docker-compose.yml up` tested; hub and `/plan-jobs` responded on 2026-12-01
 - [ ] `experimentmesh/torch-cpu:0.1` image built; the Fashion-MNIST job runs in the sandbox
 
@@ -212,7 +212,7 @@ For **each** attack, record:
 - [x] Input validation: `JobManifest` (path traversal, entrypoint, size cap); malformed metric lines ignored
 - [x] Permission scoping: owner `Grant` checked on the node (image, time, CPU, memory, quota, hours, expiry)
 - [x] Sandbox: Docker with network off, read-only code, unprivileged `nobody` user, capabilities dropped, process/memory/CPU limits, timeout; refuses to run without Docker
-- [x] Sandbox tests actually executed with Docker (86-test suite passed on 2026-12-01)
+- [x] Sandbox tests actually executed with Docker (88-test suite passed on 2026-12-01)
 - [x] Authentication and integrity: key-derived node ID; signed registration and reports with replay protection; tunnel challenge-response
 - [x] **Output filtering**: local secret scan, log redaction, artifact size cap, symlink rejection, and metadata-only artifact reporting
 - [ ] **Rate limiting**: per-sender job submissions at the hub; GPU-hour budget per sweep *(planned: wk 4)*

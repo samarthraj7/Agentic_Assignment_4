@@ -150,6 +150,15 @@ hub is not on localhost. QR pairing and asymmetric approval signatures remain a 
 .venv/bin/pytest -q      # Docker-only sandbox tests skip when Docker is absent
 ```
 
+Before connecting a physical laptop, run:
+```bash
+.venv/bin/python -m cli.mesh doctor          # human-readable pass/warn/fail checks
+.venv/bin/python -m cli.mesh doctor --json   # automation-friendly output
+```
+Doctor checks the Docker daemon, hub `/health` endpoint and clock skew, local grant validity, GPU visibility, and
+configured Ollama service/model. CPU-only hardware and intentionally disabled Ollama are warnings; broken Docker,
+hub, clock, grant, or configured Ollama are failures.
+
 ## Design decisions (why this topology fits this problem)
 | Decision | Why |
 |---|---|
@@ -191,6 +200,7 @@ Rows marked *planned* are design commitments, not yet implemented.
 | Agent (per device) | Guardian pre/post verification | `node/guardian/precheck.py`, `node/guardian/postcheck.py`, `node/a2a_server.py`, `shared/schemas.py` | `Guardian.precheck`, `Guardian.postcheck`, `VerificationNote` | Deterministic grant, AST, live-memory and batch checks run before execution. Post-check validates exit/metrics, compares `result.json`, filters output and hashes artifacts. Both notes are Ed25519-signed; local-LLM scan remains planned |
 | Scheduling | Hardware- and load-aware task division | `shared/schemas.py` (L28-L70), `node/telemetry.py` (L13-L49), `coordinator/scheduler.py` (L12-L80), `coordinator/sweep.py` (L40-L98), `hub/app.py` (L74-L94) | `TaskProfile`, `Telemetry`, `collect_telemetry`, `score_node`, `choose_nodes_for_sweep`, `run_sweep` | Signed heartbeats, explainable scoring and automatic sweep dispatch are implemented. Real owner-activity detection and mid-run re-balancing remain planned |
 | Testing tool | Multi-node simulator | `sim/mesh_sim.py` (L19-L68), `sim/profiles/`, `sim/scenarios/three-nodes.json`, `tests/test_scheduler.py` | `load_scenario`, `main` | Runs real node daemons with labelled simulated hardware/load. Healthy and busy-owner scheduling are verified; fault behaviors remain planned |
+| Testing tool | Node readiness doctor | `cli/doctor.py`, `cli/mesh.py`, `hub/app.py`, `tests/test_doctor.py` | `run_checks`, `print_report`, `health` | Checks Docker, hub reachability, clock skew, grant JSON, CUDA visibility and optional Ollama model. Real Mac run passed Docker/hub/clock/Ollama and correctly warned for CPU-only hardware and an uncreated grant |
 | Guardrail 1 | Sandbox isolation | `node/executor/sandbox.py` (L66-L114) | `run_job`, `_run_docker` | Network off, read-only code, runs as `nobody`, Linux capabilities dropped, limits on processes, memory and CPU, timeout. Refuses to run without Docker |
 | Guardrail 2 | Owner permission scoping | `node/policy/grants.py` (L10-L30), `node/a2a_server.py` (L54-L60) | `check_grant` | Image allowlist, time, CPU, memory, daily quota, allowed hours, expiry. Checked before the sandbox |
 | Guardrail 3 | Input validation | `shared/schemas.py` (L40-L64) | `JobManifest` | Path traversal blocked, entrypoint must be included, code size capped |

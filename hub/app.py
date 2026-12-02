@@ -71,6 +71,10 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
     async def web_app():
         return APP_HTML
 
+    @app.get("/health")
+    async def health():
+        return {"status": "ok", "server_time": time.time(), "ledger": type(app.state.ledger).__name__}
+
     @app.get("/plan-jobs")
     async def plan_jobs():
         return app.state.web_planner.jobs()

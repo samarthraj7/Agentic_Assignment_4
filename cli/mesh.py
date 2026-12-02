@@ -175,6 +175,8 @@ def main(argv=None) -> None:
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("nodes")
     sub.add_parser("runs")
+    doctor = sub.add_parser("doctor", help="check Docker, hub, clock, grant, GPU and Ollama readiness")
+    doctor.add_argument("--json", action="store_true", help="machine-readable check results")
     pl = sub.add_parser("plan", help="LLM-planned sweep with human approval (LangGraph)")
     pl.add_argument("goal", nargs="?", default="")
     pl.add_argument("job_dir", type=Path, nargs="?")
@@ -207,6 +209,11 @@ def main(argv=None) -> None:
     if args.cmd == "plan":
         asyncio.run(_plan_command(args))
         return
+    if args.cmd == "doctor":
+        from cli.doctor import exit_code, print_report, run_checks
+        checks = run_checks(HUB, Path(os.environ.get("MESH_HOME", Path.home() / ".experimentmesh")))
+        print_report(checks, args.json)
+        raise SystemExit(exit_code(checks))
     if args.cmd in ("pause", "resume"):
         flag = Path(os.environ.get("MESH_HOME", Path.home() / ".experimentmesh")) / "paused"
         if args.cmd == "pause":
