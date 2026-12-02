@@ -10,6 +10,7 @@ from coordinator.adapt import DivergenceMonitor, is_node_lost, lower_lr, propose
 from coordinator.sweep import run_sweep
 from node.daemon import NodeDaemon
 from node.executor import sandbox
+from node.telemetry import load_simulated_profile
 from shared.schemas import TaskProfile
 from tests.test_e2e import hub  # noqa: F401  (pytest fixture)
 
@@ -118,6 +119,30 @@ def test_job_is_reassigned_when_its_node_disappears(hub, tmp_path, env):  # noqa
         lost, moved = outcome.runs
         assert lost.reason.startswith("node lost:") and lost.node_id == daemons[0].node_id
         assert outcome.corrections[0].kind == "reassign"
+        assert moved.node_id == daemons[1].node_id and moved.status == "completed"
+    asyncio.run(scenario())
+
+
+def test_job_is_rebalanced_when_owner_becomes_active(hub, tmp_path, env):  # noqa: F811
+    async def scenario():
+        daemons, tasks = await _start(hub, tmp_path, env, [("laptop", "oom-cpu"), ("backup", "idle-cpu")])
+        changed = []
+
+        def on_event(event: str):
+            if "step 1:" in event and "@laptop" in event and not changed:
+                changed.append(True)
+                daemons[0].simulated = load_simulated_profile(str(ROOT / "sim/profiles/busy-cpu.json"))
+
+        try:
+            outcome = await run_sweep(JOB, [{"lr": 0.3, "epochs": 8, "sleep": 0.4}], TASK, hub,
+                                      on_event=on_event, verify_top_k=0)
+        finally:
+            for task in tasks:
+                task.cancel()
+        assert changed
+        interrupted, moved = outcome.runs
+        assert "owner became active" in interrupted.reason
+        assert outcome.corrections[0].kind == "rebalance"
         assert moved.node_id == daemons[1].node_id and moved.status == "completed"
     asyncio.run(scenario())
 

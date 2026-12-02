@@ -23,6 +23,9 @@ def test_dashboard_has_guided_demo_flow_and_readiness_state():
         "Describe what Gemini should change",
         "Request changes",
         "plan-actions",
+        "My computers",
+        "Save limits",
+        "Reports",
     )
     assert all(text in APP_HTML for text in expected)
 

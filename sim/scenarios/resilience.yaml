@@ -1,0 +1,12 @@
+nodes:
+  - name: slow-node
+    profile: ../profiles/slow-cpu.json
+  - name: sleeping-node
+    profile: ../profiles/sleep-cpu.json
+  - name: crash-node
+    profile: ../profiles/crash-cpu.json
+  - name: reconnecting-node
+    profile: ../profiles/offline-back-cpu.json
+expect:
+  behaviors: [slow, sleeps-at-40%, crash, offline-then-back]
+  required_metrics: [completed_jobs, failed_jobs, recovered_jobs, duration_s]

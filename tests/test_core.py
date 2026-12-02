@@ -37,6 +37,11 @@ def test_manifest_rejects_unsafe(files, entry):
         JobManifest(image="python:3.12-slim", entrypoint=entry, files=files)
 
 
+def test_manifest_rejects_dataset_paths_outside_data():
+    with pytest.raises(ValidationError):
+        _job(required_paths=["/etc/passwd"])
+
+
 GRANT = Grant(owner="o", allowed_images=["python:3.12-slim"], max_job_seconds=600, max_cpus=2,
               max_mem_gb=4, max_jobs_per_day=3)
 

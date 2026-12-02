@@ -1,0 +1,5 @@
+{
+  "capabilities": {"platform": "simulated-laptop", "cpu_count": 8, "ram_gb": 16, "accelerator": "cpu", "gpus": [], "docker": true},
+  "telemetry": {"cpu_percent": 9, "ram_free_gb": 11, "on_battery": true, "owner_active": false, "running_jobs": 0, "queue_depth": 0},
+  "behavior": "sleeps-at-40%"
+}

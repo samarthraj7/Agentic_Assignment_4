@@ -1,0 +1,6 @@
+{
+  "capabilities": {"platform": "simulated-linux", "cpu_count": 4, "ram_gb": 8, "accelerator": "cpu", "gpus": [], "docker": true},
+  "telemetry": {"cpu_percent": 20, "ram_free_gb": 6, "on_battery": false, "owner_active": false, "running_jobs": 0, "queue_depth": 0},
+  "behavior": "slow",
+  "delay_s": 2
+}

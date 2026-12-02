@@ -17,7 +17,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
-from shared.schemas import JobManifest, MetricEvent, RunResult
+from shared.schemas import JobManifest, MetricEvent, ResourceUsage, RunResult
 
 if TYPE_CHECKING:
     from node.guardian.postcheck import PostcheckOutcome
@@ -102,6 +102,27 @@ def _watch_stop(stop: threading.Event | None, done: threading.Event, kill) -> th
     return stopped
 
 
+def _watch_resources(container, done: threading.Event, job: JobManifest) -> tuple[dict, threading.Thread]:
+    measurements = {"peak_memory_bytes": 0, "cpu_nanoseconds": 0}
+
+    def watch():
+        while not done.wait(0.2):
+            try:
+                stats = container.stats(stream=False)
+                memory = stats.get("memory_stats") or {}
+                cpu = (stats.get("cpu_stats") or {}).get("cpu_usage") or {}
+                measurements["peak_memory_bytes"] = max(
+                    measurements["peak_memory_bytes"], int(memory.get("max_usage") or memory.get("usage") or 0))
+                measurements["cpu_nanoseconds"] = max(
+                    measurements["cpu_nanoseconds"], int(cpu.get("total_usage") or 0))
+            except Exception:
+                return
+
+    thread = threading.Thread(target=watch, daemon=True)
+    thread.start()
+    return measurements, thread
+
+
 def _run_docker(job: JobManifest, node_id: str, on_metric: OnMetric | None,
                 postcheck: Postcheck | None, stop: threading.Event | None = None) -> RunResult:
     import docker
@@ -137,6 +158,7 @@ def _run_docker(job: JobManifest, node_id: str, on_metric: OnMetric | None,
         timer = threading.Timer(job.timeout_s, _kill)
         timer.start()
         done = threading.Event()
+        measurements, resource_thread = _watch_resources(container, done, job)
         stopped = _watch_stop(stop, done, container.kill)
         try:
             logs = (chunk.decode(errors="replace") for chunk in container.logs(stream=True, follow=True))
@@ -145,8 +167,16 @@ def _run_docker(job: JobManifest, node_id: str, on_metric: OnMetric | None,
         finally:
             done.set()
             timer.cancel()
+            resource_thread.join(timeout=1)
             container.remove(force=True)
         result = _result(job, node_id, exit_code, timed_out.is_set(), metrics, tail, start, "docker")
+        usage = ResourceUsage(
+            peak_memory_gb=round(measurements["peak_memory_bytes"] / 2**30, 4),
+            cpu_seconds=round(measurements["cpu_nanoseconds"] / 1e9, 4),
+            memory_limit_gb=job.mem_gb,
+            cpu_limit=job.cpus,
+        )
+        result = result.model_copy(update={"resource_usage": usage})
         if stopped.is_set():
             return result.model_copy(update={"status": "failed", "reason": "stopped before completion (A2A cancel or owner kill switch)"})
         return _apply_postcheck(result, out, postcheck)

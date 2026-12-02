@@ -11,7 +11,7 @@ from typing import Literal
 import httpx
 from pydantic import BaseModel, Field
 
-from coordinator.adapt import LOST_PREFIX, DivergenceMonitor, is_node_lost, lower_lr, propose_widening
+from coordinator.adapt import LOAD_PREFIX, LOST_PREFIX, DivergenceMonitor, is_node_lost, lower_lr, propose_widening
 from coordinator.scheduler import choose_node, choose_nodes_for_sweep
 from coordinator.verify import Objective, VerificationResult, rank, verify_run
 from shared.schemas import JobManifest, RunResult, TaskProfile
@@ -40,7 +40,7 @@ class SweepOutcome(BaseModel):
 
 
 class CorrectionEvent(BaseModel):
-    kind: Literal["downsize", "reassign", "diverged", "widen"] = "downsize"
+    kind: Literal["downsize", "reassign", "rebalance", "diverged", "widen"] = "downsize"
     original_job_id: str
     retry_job_id: str
     node_id: str
@@ -153,12 +153,45 @@ async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfil
     async def send_attempt(job: JobManifest, assignment: SweepAssignment, monitor: bool = False) -> RunResult:
         params_by_job[job.job_id] = job.params
         watch = DivergenceMonitor(objective.metric, divergence_factor) if monitor and monitor_on else None
+        load = {"reason": None}
+        stop_load_watch = asyncio.Event()
+
+        async def watch_load() -> None:
+            while not stop_load_watch.is_set():
+                try:
+                    listed = await _get_nodes(hub)
+                    node = next((item for item in listed if item["node_id"] == assignment.node_id), None)
+                    telemetry = (node or {}).get("telemetry") or {}
+                    if node is None or not node.get("online"):
+                        load["reason"] = f"{LOAD_PREFIX} node went offline"
+                        return
+                    if telemetry.get("paused"):
+                        load["reason"] = f"{LOAD_PREFIX} owner paused the node"
+                        return
+                    if telemetry.get("owner_active"):
+                        load["reason"] = f"{LOAD_PREFIX} owner became active"
+                        return
+                    if float(telemetry.get("cpu_percent", 0)) >= 95:
+                        load["reason"] = f"{LOAD_PREFIX} CPU reached {float(telemetry['cpu_percent']):g}%"
+                        return
+                except (httpx.HTTPError, KeyError, TypeError, ValueError):
+                    pass
+                try:
+                    await asyncio.wait_for(stop_load_watch.wait(), timeout=0.5)
+                except TimeoutError:
+                    pass
+
+        load_task = asyncio.create_task(watch_load()) if monitor else None
+
+        def abort_reason(step: int, metrics: dict[str, float]) -> str | None:
+            return load["reason"] or (watch.check(step, metrics) if watch else None)
+
         try:
             result = await submit(
                 job, assignment.node_id, hub,
                 on_event=lambda event: on_event(f"[{job.job_id}@{assignment.node_name}] {event}"),
                 on_update=lambda update: reporter.event({**update, "node_name": assignment.node_name}),
-                abort_if=watch.check if watch else None,
+                abort_if=abort_reason if monitor else None,
             )
             if result:
                 return RunResult.model_validate(result)
@@ -167,6 +200,10 @@ async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfil
         except Exception as exc:
             return RunResult(job_id=job.job_id, node_id=assignment.node_id or "", status="failed",
                              reason=f"{LOST_PREFIX} dispatch failed: {type(exc).__name__}: {exc}")
+        finally:
+            stop_load_watch.set()
+            if load_task:
+                await load_task
 
     async def correct(kind: str, job: JobManifest, assignment: SweepAssignment, reason: str,
                       params: dict, suffix: str, new_assignment: SweepAssignment | None = None
@@ -216,6 +253,19 @@ async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfil
                 job, assignment, final = await correct(
                     "reassign", job, assignment, f"{assignment.node_name} lost ({final.reason})",
                     job.params, "m1", new_assignment=moved)
+                attempts.append(final)
+
+        load_failure = f"aborted by coordinator: {LOAD_PREFIX}"
+        if final.status == "failed" and final.reason.startswith(load_failure):
+            fresh = [n for n in await _get_nodes(hub) if n["node_id"] != assignment.node_id]
+            decision = choose_node(task, fresh)
+            if decision.selected_node_id:
+                moved = assignment.model_copy(update={
+                    "node_id": decision.selected_node_id, "node_name": decision.selected_node_name,
+                    "reason": f"rebalanced: {assignment.node_name} load changed mid-run"})
+                job, assignment, final = await correct(
+                    "rebalance", job, assignment, final.reason.removeprefix("aborted by coordinator: "),
+                    job.params, "b1", new_assignment=moved)
                 attempts.append(final)
 
         if final.status == "failed" and final.reason.startswith("aborted by coordinator") \

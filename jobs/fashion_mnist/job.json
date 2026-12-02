@@ -1,0 +1,4 @@
+{
+  "required_paths": ["/data/FashionMNIST"],
+  "estimated_runtime_s": 90
+}

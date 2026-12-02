@@ -36,9 +36,12 @@ UpdateFn = Callable[[dict], Awaitable[None]]
 
 
 def manifest_from_dir(job_dir: Path, image: str, params: dict, timeout_s: int, entrypoint: str = "train.py") -> JobManifest:
+    metadata_path = job_dir / "job.json"
+    metadata = json.loads(metadata_path.read_text()) if metadata_path.is_file() else {}
     files = {str(p.relative_to(job_dir)): p.read_text() for p in sorted(job_dir.rglob("*"))
-             if p.is_file() and p.suffix in CODE_SUFFIXES and "__pycache__" not in p.parts}
-    return JobManifest(image=image, entrypoint=entrypoint, files=files, params=params, timeout_s=timeout_s)
+             if p.is_file() and p != metadata_path and p.suffix in CODE_SUFFIXES and "__pycache__" not in p.parts}
+    return JobManifest(image=image, entrypoint=entrypoint, files=files, params=params, timeout_s=timeout_s,
+                       **metadata)
 
 
 async def pick_node(hub: str, node_id: str | None) -> str:

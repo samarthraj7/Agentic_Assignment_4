@@ -11,6 +11,7 @@ import math
 
 LR_KEYS = ("lr", "learning_rate")
 LOST_PREFIX = "node lost:"
+LOAD_PREFIX = "node load changed:"
 
 
 class DivergenceMonitor:

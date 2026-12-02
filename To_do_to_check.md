@@ -24,25 +24,25 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [x] Node sends **live telemetry** every ~5 s: cpu %, free RAM, GPU util, free VRAM, on_battery, owner_active, running jobs.
   - [x] Scheduler fit score = hard rules (GPU / RAM / grant / hours) × speed × availability × reliability.
   - [x] GPU tasks land on GPU nodes; small tasks on idle CPU nodes; **no new work on a machine whose owner is busy**.
-  - [ ] Re-balances mid-sweep when a node's load spikes or the owner becomes active (pause, or migrate from checkpoint).
+  - [x] Re-balances mid-sweep when a node's load spikes or the owner becomes active (cancel + retry on another node).
   - [x] Sweep view shows *why* each task went to each node (fit-score breakdown).
   - [ ] Measured: makespan and utilisation vs. round-robin assignment.
-- [ ] **Guardian agent on every device: verifies before and after each task**
-  - [ ] **Pre-check:**
+- [x] **Guardian agent on every device: verifies before and after each task**
+  - [x] **Pre-check:**
     - [x] grant;
     - [x] resource fit vs. live load;
     - [x] AST scan for disallowed imports and calls (`socket`, `subprocess`, `os.system`, `ctypes` …);
     - [x] optional local-Ollama injection scan of code comments and text, with rules-only fallback;
-    - [ ] dataset present;
-    - [ ] runtime estimate.
+    - [x] dataset present inside the exact offline Docker image;
+    - [x] load-adjusted runtime estimate fits the timeout.
 
     Outcomes: accept / reject(reason) / downsize.
-  - [ ] **Post-check:**
+  - [x] **Post-check:**
     - [x] exit status;
     - [x] metric sanity (NaN, out of range; statistical “too good to be true” detection remains future work);
     - [x] logged final loss matches `result.json` when present;
     - [x] secret and size filter on outputs;
-    - [ ] actual vs. declared resource use;
+    - [x] actual vs. declared memory and CPU use;
     - [x] artifact hashes.
   - [x] Signs a `VerificationNote` (Ed25519 node key) attached to every RunResult.
   - [x] Runs an optional local Ollama scan; falls back to rules-only and logs route/model/latency when missing.
@@ -54,11 +54,11 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [x] Approvals inbox: Approve / Deny / Approve-with-limit resumes the paused A2A job; Mesh Chat handles LangGraph plan approval.
   - [ ] Web Push notifications. The app is installable (a PWA, added to the Home Screen on iPhone).
   - [ ] QR device pairing from `mesh join`; approvals signed by the paired device.
-  - [ ] My Node page: live load, current job, Pause / Kill switch, limits editor, history, audit log.
-  - [ ] Reports page.
+  - [x] My computers page: live load, Pause / Kill switch, owner-token limits editor, recent jobs and audit status.
+  - [x] Reports page backed by durable plan/report records.
 - [ ] **Testing tools**
   - [x] `mesh-sim`: N real node daemons with simulated hardware.
-    - [ ] Behaviours: healthy, slow, busy-owner, sleeps-at-40%, crashes, oom-on-big-batch, rogue, offline-then-back.
+    - [x] Behaviours: healthy, slow, busy-owner, sleeps-at-40%, crashes, oom-on-big-batch, rogue, offline-then-back.
     - [ ] YAML scenarios that produce pass/fail plus metrics.
   - [x] `mesh doctor`: Docker, hub reachability, grant, clock skew, Ollama, GPU visibility (real local run recorded 2026-12-01).
 - [ ] *(optional)* MCP server so Claude Code / Codex can call `run_sweep`, `status`, `get_report`.
@@ -99,7 +99,7 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [x] Node lost or asleep → retry on another node (checkpoint resume remains future work)
   - [x] Verification failed → run a tie-break verification, or reject
   - [x] Guardian rejected or asked to downsize → re-assign to another node, or shrink the task
-  - [ ] Node load spiked or owner became active → re-balance
+  - [x] Node load spiked or owner became active → cancel and re-balance
 - [ ] **Human approval**
   - [x] Owner can approve, deny, or reduce resource limits in the token-protected web inbox; execution stays paused meanwhile.
   - [ ] Owner gets a Web Push notification and approves or rejects in the web app on their phone.
@@ -123,7 +123,7 @@ The only document kept current every week is the README's Capability-to-Code Map
 - [x] No in-process-only state used as the system of record on Cloud Run (live tunnels/tasks are transient)
 - [x] Single hub instance on Cloud Run (`max-instances=1`), enforced and documented
 - [x] `deploy/cloudrun.sh` and `deploy/cloudbuild.yaml` added with non-mutating preflight
-- [x] Docker installed locally; `pytest` passes **with** the Docker tests (100 passed on 2026-12-02)
+- [x] Docker installed locally; `pytest` passes **with** the Docker tests (104 passed on 2026-12-02)
 - [x] `docker compose -f deploy/docker-compose.yml up` tested; hub and `/plan-jobs` responded on 2026-12-01
 - [x] `experimentmesh/torch-cpu:0.1` image built; Fashion-MNIST passed the sandbox and Guardian checks (`evals/results/fashion_mnist_smoke.json`)
 
@@ -214,7 +214,7 @@ For **each** attack, record:
 - [x] Input validation: `JobManifest` (path traversal, entrypoint, size cap); malformed metric lines ignored
 - [x] Permission scoping: owner `Grant` checked on the node (image, time, CPU, memory, quota, hours, expiry)
 - [x] Sandbox: Docker with network off, read-only code, unprivileged `nobody` user, capabilities dropped, process/memory/CPU limits, timeout; refuses to run without Docker
-- [x] Sandbox tests actually executed with Docker (100-test suite passed on 2026-12-02)
+- [x] Sandbox tests actually executed with Docker (104-test suite passed on 2026-12-02)
 - [x] Authentication and integrity: key-derived node ID; signed registration and reports with replay protection; tunnel challenge-response
 - [x] **Output filtering**: local secret scan, log redaction, artifact size cap, symlink rejection, and metadata-only artifact reporting
 - [ ] **Rate limiting**: per-sender job submissions at the hub; GPU-hour budget per sweep *(planned: wk 4)*
@@ -223,7 +223,7 @@ For **each** attack, record:
 - [x] **Verifier** reproduction (defends against untrusted nodes)
 - [x] Human approval gate can be required per node grant; node waits before sandbox execution and enforces reduced limits
 - [ ] Miner / abuse detection (GPU-usage anomaly or allowlist-only entrypoints)
-- [ ] Guardian pre-check (AST and resource fit complete; local-LLM injection scan pending) and post-check (metric sanity, secret filter, hashes, signed note complete)
+- [x] Guardian pre-check (grant, data, runtime, AST, resource fit, local-LLM scan) and post-check (metrics, resources, secrets, hashes, signed note)
 - [ ] Telemetry plausibility: claimed hardware vs. measured throughput, kept as reputation in memory
 - [ ] Approvals signed by the QR-paired device (no one else can approve jobs on your node)
 

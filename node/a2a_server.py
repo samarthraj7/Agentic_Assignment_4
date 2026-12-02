@@ -3,6 +3,7 @@ streams METRIC events as `working` status updates, and returns the RunResult as 
 from __future__ import annotations
 
 import asyncio
+import math
 import threading
 from collections.abc import Awaitable, Callable
 from datetime import date
@@ -47,6 +48,7 @@ class MeshNodeExecutor(AgentExecutor):
         self.is_paused = is_paused
         self.request_approval = request_approval
         self._day, self._jobs_today = date.today(), 0
+        self._simulated_failures = 0
 
     def _count_job(self) -> int:
         if date.today() != self._day:
@@ -140,16 +142,36 @@ class MeshNodeExecutor(AgentExecutor):
                       f"mem={job.mem_gb:g}GB, timeout={job.timeout_s}s")
         self._jobs_today += 1
 
+        simulated = self.guardian.simulated if self.guardian else None
+        behavior = simulated.behavior if simulated else "healthy"
+        should_fail = behavior == "crash" or (behavior == "offline-then-back" and self._simulated_failures == 0)
+        if should_fail:
+            self._simulated_failures += 1
+            result = RunResult(job_id=job.job_id, node_id=self.node_id, status="failed",
+                               reason=f"node lost: simulated {behavior}", approval_id=approval_id,
+                               verification_notes=pre_notes)
+            await self._report(result)
+            await updater.add_artifact([new_data_part(result.model_dump())], name="run_result")
+            await say(TaskState.TASK_STATE_FAILED, result.reason)
+            return
+        if behavior == "slow":
+            await asyncio.sleep(simulated.delay_s or 2)
+
         await say(TaskState.TASK_STATE_WORKING, f"job {job.job_id} accepted on node {self.node_id}")
         loop = asyncio.get_running_loop()
         pending = []
+        simulated_sleep = threading.Event()
+        stop = self._stops[task.id] = threading.Event()
 
         def on_metric(m):  # called from the sandbox thread
             pending.append(asyncio.run_coroutine_threadsafe(
                 say(TaskState.TASK_STATE_WORKING, "metric", {"metric": m.model_dump()}), loop))
+            epochs = int(job.params.get("epochs", 1))
+            if behavior == "sleeps-at-40%" and m.step >= max(1, math.ceil(epochs * 0.4)):
+                simulated_sleep.set()
+                stop.set()
 
         postcheck = self.guardian.postcheck if self.guardian else None
-        stop = self._stops[task.id] = threading.Event()
         try:
             result = await asyncio.to_thread(sandbox.run_job, job, self.node_id, on_metric, postcheck, stop)
         except asyncio.CancelledError:
@@ -164,7 +186,9 @@ class MeshNodeExecutor(AgentExecutor):
             result = result.model_copy(update={"verification_notes": [note, *post_notes]})
         if approval_id:
             result = result.model_copy(update={"approval_id": approval_id})
-        simulated = self.guardian.simulated if self.guardian else None
+        if simulated_sleep.is_set():
+            result = result.model_copy(update={"status": "failed",
+                                               "reason": "node lost: simulated sleep at 40% progress"})
         if simulated and simulated.behavior == "rogue":
             result = fake_metrics(result)  # mesh-sim only: a dishonest node, for verifier tests and attack demos
         await asyncio.gather(*(asyncio.wrap_future(f) for f in pending))  # metrics before terminal event

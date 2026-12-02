@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import ast
+import json
 from collections.abc import Callable
 from pathlib import Path
 
@@ -12,9 +13,35 @@ from shared.schemas import (GuardianCheck, JobManifest, NodeCapabilities, Simula
 
 TelemetryFn = Callable[[], Telemetry]
 LocalScanFn = Callable[[JobManifest], LocalScanResult]
+DatasetProbeFn = Callable[[str, list[str]], tuple[bool, str]]
 BLOCKED_IMPORTS = {"socket", "subprocess", "ctypes"}
 BLOCKED_BUILTINS = {"eval", "exec", "compile", "__import__"}
 BLOCKED_OS_CALLS = {"system", "popen", "spawnl", "spawnlp", "spawnv", "spawnvp"}
+_DATASET_CACHE: dict[tuple[str, tuple[str, ...]], tuple[bool, str]] = {}
+
+
+def _probe_datasets(image: str, paths: list[str]) -> tuple[bool, str]:
+    """Check server-declared dataset paths inside the immutable job image, never on the host."""
+    if not paths:
+        return True, "job declares no external dataset paths"
+    key = image, tuple(sorted(paths))
+    if key in _DATASET_CACHE:
+        return _DATASET_CACHE[key]
+    try:
+        import docker
+        script = ("import json,os; paths=" + repr(paths)
+                  + "; print(json.dumps([p for p in paths if not os.path.exists(p)]))")
+        output = docker.from_env().containers.run(
+            image, ["python", "-c", script], remove=True, network_mode="none", read_only=True,
+            user="65534:65534", cap_drop=["ALL"], security_opt=["no-new-privileges"],
+        ).decode("utf-8", errors="replace").strip()
+        missing = json.loads(output or "[]")
+        result = ((not missing),
+                  "all required dataset paths are present" if not missing else f"missing dataset paths: {missing}")
+    except Exception as exc:
+        result = False, f"dataset probe failed: {type(exc).__name__}"
+    _DATASET_CACHE[key] = result
+    return result
 
 
 def _scan_source(path: str, source: str) -> list[str]:
@@ -57,12 +84,14 @@ def _scan_source(path: str, source: str) -> list[str]:
 
 class Guardian:
     def __init__(self, node_id: str, capabilities: NodeCapabilities, telemetry: TelemetryFn,
-                 simulated: SimulatedNodeProfile | None = None, local_scan: LocalScanFn | None = None):
+                 simulated: SimulatedNodeProfile | None = None, local_scan: LocalScanFn | None = None,
+                 dataset_probe: DatasetProbeFn = _probe_datasets):
         self.node_id = node_id
         self.capabilities = capabilities
         self.telemetry = telemetry
         self.simulated = simulated
         self.local_scan = local_scan
+        self.dataset_probe = dataset_probe
 
     def postcheck(self, result: RunResult, output_dir: Path) -> PostcheckOutcome:
         return postcheck(self.node_id, result, output_dir)
@@ -102,6 +131,25 @@ class Guardian:
         if not resource_ok:
             return VerificationNote(job_id=job.job_id, node_id=self.node_id, stage="pre", verdict="reject",
                                     checks=checks, reason="job does not fit current free memory")
+
+        dataset_ok, dataset_detail = self.dataset_probe(job.image, job.required_paths)
+        checks.append(GuardianCheck(name="dataset-present", passed=dataset_ok, detail=dataset_detail))
+        if not dataset_ok:
+            return VerificationNote(job_id=job.job_id, node_id=self.node_id, stage="pre", verdict="reject",
+                                    checks=checks, reason="required dataset is unavailable in the job image")
+
+        if job.estimated_runtime_s is None:
+            runtime_ok, runtime_detail = True, "job declares no runtime estimate"
+        else:
+            load_factor = 1 + live.cpu_percent / 100
+            predicted = job.estimated_runtime_s * load_factor
+            runtime_ok = predicted <= job.timeout_s
+            runtime_detail = (f"estimated {job.estimated_runtime_s:g}s; load-adjusted {predicted:.1f}s; "
+                              f"timeout {job.timeout_s}s")
+        checks.append(GuardianCheck(name="runtime-estimate", passed=runtime_ok, detail=runtime_detail))
+        if not runtime_ok:
+            return VerificationNote(job_id=job.job_id, node_id=self.node_id, stage="pre", verdict="reject",
+                                    checks=checks, reason="estimated runtime exceeds the job timeout")
 
         max_batch = self.simulated.max_batch_size if self.simulated else None
         batch = job.params.get("batch_size")

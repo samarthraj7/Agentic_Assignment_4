@@ -3,14 +3,15 @@ from pathlib import Path
 from node.guardian.precheck import Guardian
 from node.guardian.local_llm import LocalScanResult, OllamaGuard
 from node.telemetry import load_simulated_profile
-from shared.schemas import JobManifest, MetricEvent, RunResult
+from shared.schemas import JobManifest, MetricEvent, ResourceUsage, RunResult
 
 ROOT = Path(__file__).parent.parent
 
 
 def _guardian(profile="idle-cpu.json"):
     simulated = load_simulated_profile(str(ROOT / "sim" / "profiles" / profile))
-    return Guardian("node1", simulated.capabilities, lambda: simulated.telemetry, simulated)
+    return Guardian("node1", simulated.capabilities, lambda: simulated.telemetry, simulated,
+                    dataset_probe=lambda _image, paths: (True, f"{len(paths)} dataset paths present"))
 
 
 def _job(source="print('safe')", **params):
@@ -84,6 +85,19 @@ def test_guardian_rejects_job_that_exceeds_live_free_memory():
     assert "free memory" in note.reason
 
 
+def test_guardian_rejects_missing_dataset_and_impossible_runtime():
+    simulated = load_simulated_profile(str(ROOT / "sim/profiles/idle-cpu.json"))
+    missing = Guardian("node1", simulated.capabilities, lambda: simulated.telemetry, simulated,
+                       dataset_probe=lambda _image, _paths: (False, "missing /data/private"))
+    note = missing.precheck(_job().model_copy(update={"required_paths": ["/data/private"]}))
+    assert note.verdict == "reject" and "dataset" in note.reason
+    assert any(c.name == "dataset-present" and not c.passed for c in note.checks)
+
+    slow = _guardian().precheck(_job().model_copy(update={"estimated_runtime_s": 100, "timeout_s": 30}))
+    assert slow.verdict == "reject" and "runtime" in slow.reason
+    assert any(c.name == "runtime-estimate" and not c.passed for c in slow.checks)
+
+
 def _result(**updates):
     result = RunResult(job_id="job1", node_id="node1", status="completed", exit_code=0,
                        metrics=[MetricEvent(step=1, metrics={"loss": 0.25, "accuracy": 0.8})])
@@ -100,6 +114,13 @@ def test_guardian_postcheck_hashes_safe_artifacts(tmp_path):
     assert all(check.passed for check in outcome.note.checks)
     assert outcome.artifacts[0].path == "result.json"
     assert len(outcome.artifacts[0].sha256) == 64
+
+
+def test_guardian_postcheck_compares_actual_and_declared_resources(tmp_path):
+    usage = ResourceUsage(peak_memory_gb=2, cpu_seconds=1, memory_limit_gb=1, cpu_limit=1)
+    outcome = _guardian().postcheck(_result(duration_s=1, resource_usage=usage), tmp_path)
+    check = next(c for c in outcome.note.checks if c.name == "resource-use")
+    assert not check.passed and outcome.note.verdict == "fail"
 
 
 def test_guardian_postcheck_rejects_nan_and_mismatched_artifact(tmp_path):

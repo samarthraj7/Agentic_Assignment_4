@@ -139,7 +139,7 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
         app.state.ledger.upsert_node(node_id, {**existing,
             "node_id": node_id, "name": payload["name"], "public_key": pub,
             "capabilities": payload["capabilities"], "card": payload["card"], "registered_at": payload["ts"],
-            "owner_token_sha256": payload.get("owner_token_sha256", "")})
+            "owner_token_sha256": payload.get("owner_token_sha256", ""), "grant": payload.get("grant", {})})
         audit.append("node.register", f"node:{node_id}", node_id, name=payload["name"], ip=client_ip(request))
         return {"node_id": node_id}
 
@@ -357,17 +357,26 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
         if not node:
             raise HTTPException(404, "unknown node")
         action, token = body.get("action"), str(body.get("token", ""))
-        if action not in ("pause", "resume"):
-            raise HTTPException(422, "action must be pause or resume")
+        if action not in ("pause", "resume", "update-limits"):
+            raise HTTPException(422, "action must be pause, resume, or update-limits")
         expected = node.get("owner_token_sha256", "")
         if not expected or not secrets.compare_digest(hashlib.sha256(token.encode()).hexdigest(), expected):
             audit.append("auth.denied", f"web@{client_ip(request)}", node_id, reason=f"bad owner token for {action}")
             raise HTTPException(401, "invalid owner token (set approval_token in the node's grant.json)")
         tunnel = tunnels.get(node_id)
+        limits = body.get("limits") or {}
+        if action == "update-limits":
+            allowed = {"max_job_seconds", "max_cpus", "max_mem_gb", "max_jobs_per_day"}
+            if not limits or set(limits) - allowed or any(not isinstance(v, (int, float)) or v <= 0 for v in limits.values()):
+                raise HTTPException(422, "limits must contain positive supported values")
         if tunnel:
-            await tunnel.send({"type": "control", "action": action, "token": token})
-        audit.append(f"node.{action}", f"owner@{client_ip(request)}", node_id, delivered=bool(tunnel))
-        return {"ok": True, "action": action, "delivered": bool(tunnel)}
+            await tunnel.send({"type": "control", "action": action, "token": token, "limits": limits})
+        if action == "update-limits":
+            node["grant"] = {**(node.get("grant") or {}), **limits}
+            app.state.ledger.upsert_node(node_id, node)
+        audit.append(f"node.{action}", f"owner@{client_ip(request)}", node_id,
+                     delivered=bool(tunnel), limits=limits if action == "update-limits" else None)
+        return {"ok": True, "action": action, "delivered": bool(tunnel), "limits": limits}
 
     @app.websocket("/ws/{node_id}")
     async def tunnel_ws(ws: WebSocket, node_id: str):

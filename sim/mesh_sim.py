@@ -13,11 +13,13 @@ import subprocess
 import sys
 from pathlib import Path
 
+import yaml
+
 from shared.schemas import SimulatedNodeProfile
 
 
 def load_scenario(path: Path) -> list[dict]:
-    raw = json.loads(path.read_text())
+    raw = yaml.safe_load(path.read_text()) if path.suffix in (".yaml", ".yml") else json.loads(path.read_text())
     nodes = raw.get("nodes", [])
     if not nodes:
         raise ValueError("scenario must contain at least one node")

@@ -8,6 +8,7 @@ from coordinator.scheduler import choose_node, choose_nodes_for_sweep, score_nod
 from coordinator.memory import update_node_performance
 from coordinator.sweep import plan_sweep
 from node.telemetry import load_simulated_profile
+from sim.mesh_sim import load_scenario
 from shared.schemas import TaskProfile, Telemetry
 
 ROOT = Path(__file__).parent.parent
@@ -110,6 +111,14 @@ def test_simulated_profiles_are_valid_and_label_fake_gpu():
     gpu = load_simulated_profile(str(ROOT / "sim" / "profiles" / "gpu-box.json"))
     assert gpu.capabilities.accelerator == "cuda"
     assert gpu.capabilities.gpus[0].name.startswith("Simulated")
+
+    resilience = load_scenario(ROOT / "sim/scenarios/resilience.yaml")
+    assert {node["name"] for node in resilience} == {
+        "slow-node", "sleeping-node", "crash-node", "reconnecting-node",
+    }
+    assert {load_simulated_profile(node["profile"]).behavior for node in resilience} == {
+        "slow", "sleeps-at-40%", "crash", "offline-then-back",
+    }
 
 
 @pytest.mark.parametrize("field,value", [("cpu_percent", 101), ("ram_free_gb", -1)])

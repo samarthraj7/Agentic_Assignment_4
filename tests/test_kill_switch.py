@@ -111,8 +111,18 @@ def test_remote_pause_requires_owner_token_and_is_audited(hub, node_home):  # no
                     await asyncio.sleep(0.1)
                 assert not daemon.paused
 
+                changed = await h.post(url, json={"action": "update-limits", "token": OWNER_TOKEN,
+                                                  "limits": {"max_cpus": 1, "max_mem_gb": 2}})
+                assert changed.status_code == 200
+                for _ in range(30):
+                    if daemon.grant.max_cpus == 1:
+                        break
+                    await asyncio.sleep(0.1)
+                assert daemon.grant.max_cpus == 1 and daemon.grant.max_mem_gb == 2
+                assert json.loads((node_home / "grant.json").read_text())["max_cpus"] == 1
+
                 actions = [e["action"] for e in (await h.get(f"{hub}/audit?node_id={daemon.node_id}")).json()]
-                assert {"auth.denied", "node.pause", "node.resume"} <= set(actions)
+                assert {"auth.denied", "node.pause", "node.resume", "node.update-limits"} <= set(actions)
                 assert (await h.get(f"{hub}/audit/verify")).json()["ok"] is True
         finally:
             task.cancel()

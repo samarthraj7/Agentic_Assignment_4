@@ -123,6 +123,18 @@ def postcheck(node_id: str, result: RunResult, output_dir: Path) -> PostcheckOut
     metrics_ok, metrics_detail = _metric_check(result)
     checks.append(GuardianCheck(name="metric-sanity", passed=metrics_ok, detail=metrics_detail))
 
+    usage = result.resource_usage
+    if usage is None:
+        resource_ok, resource_detail = True, "resource measurements unavailable for this executor"
+    else:
+        memory_ok = usage.peak_memory_gb <= usage.memory_limit_gb * 1.05
+        cpu_budget = max(0.1, result.duration_s * usage.cpu_limit * 1.25)
+        cpu_ok = usage.cpu_seconds <= cpu_budget
+        resource_ok = memory_ok and cpu_ok
+        resource_detail = (f"peak memory {usage.peak_memory_gb:g}/{usage.memory_limit_gb:g} GB; "
+                           f"CPU time {usage.cpu_seconds:g}/{cpu_budget:.2f}s budget")
+    checks.append(GuardianCheck(name="resource-use", passed=resource_ok, detail=resource_detail))
+
     log_bytes = len(result.log_tail.encode("utf-8"))
     log_size_ok = log_bytes <= MAX_LOG_BYTES
     checks.append(GuardianCheck(

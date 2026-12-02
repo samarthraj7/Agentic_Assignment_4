@@ -79,7 +79,8 @@ class NodeDaemon:
     async def register(self) -> None:
         body = self._signed({"node_id": self.node_id, "public_key": self.pub, "name": self.name,
                              "capabilities": self.caps.model_dump(), "card": MessageToDict(self.card),
-                             "owner_token_sha256": self.owner_token_sha256})
+                             "owner_token_sha256": self.owner_token_sha256,
+                             "grant": self.grant.model_dump(exclude={"approval_token"})})
         r = await self.http.post(f"{self.hub_url}/register", json=body)
         r.raise_for_status()
         log.info("registered node %s (%s) with hub", self.node_id, self.name)
@@ -149,6 +150,19 @@ class NodeDaemon:
                 hashlib.sha256(token.encode()).hexdigest(), self.owner_token_sha256):
             log.warning("rejected control frame with bad owner token")
             return False
+        if frame.get("action") == "update-limits":
+            allowed = {"max_job_seconds", "max_cpus", "max_mem_gb", "max_jobs_per_day"}
+            updates = {key: value for key, value in (frame.get("limits") or {}).items() if key in allowed}
+            try:
+                updated = Grant.model_validate({**self.grant.model_dump(), **updates})
+            except (ValueError, TypeError):
+                return False
+            self.grant = updated
+            (self.home / "grant.json").write_text(updated.model_dump_json(indent=2))
+            if self.executor:
+                self.executor.grant = updated
+            log.info("owner updated node limits from web")
+            return True
         if frame.get("action") not in ("pause", "resume"):
             return False
         self.set_paused(frame["action"] == "pause", by="owner (web)")

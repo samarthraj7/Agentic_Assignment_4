@@ -47,6 +47,7 @@ def test_dev_executor_streams_metrics_and_times_out(monkeypatch):
 def test_docker_runs_job_and_blocks_network():
     r = sandbox.run_job(_job(SMOKE, params={"epochs": 3, "sleep": 0}), "n1")
     assert r.status == "completed" and r.sandbox == "docker" and len(r.metrics) == 3
+    assert r.resource_usage and r.resource_usage.memory_limit_gb == 1
     r = sandbox.run_job(_job(NET_PROBE), "n1")
     assert r.status == "failed" and "NETWORK_REACHED" not in r.log_tail
 

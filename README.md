@@ -77,6 +77,11 @@ HUB_URL=http://127.0.0.1:8080 NODE_NAME=me .venv/bin/python -m node.daemon
 The profiles are explicitly simulated; they exercise real signed registration, WebSocket tunnels, telemetry, and
 scheduling, but a simulated GPU does not provide CUDA compute.
 
+The resilience profiles also cover slow, crash, sleep-at-40%, and offline-then-back behavior. Jobs declare dataset
+paths and runtime estimates in `job.json`; Guardian verifies the data inside the offline image, checks the estimate
+against current load, and compares measured container CPU/RAM with the declared limits afterward. Active sweeps poll
+node load and cancel/reassign work when an owner becomes active, the node is paused, or CPU reaches 95%.
+
 ```bash
 # terminal 1: start the hub
 MESH_DB=mesh.db .venv/bin/uvicorn hub.app:create_app --factory --port 8080

@@ -4,6 +4,7 @@ from __future__ import annotations
 import re
 import time
 import uuid
+from pathlib import Path
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
@@ -52,8 +53,10 @@ class SimulatedNodeProfile(BaseModel):
     """Controlled capabilities and load used by mesh-sim; never implies real hardware."""
     capabilities: NodeCapabilities
     telemetry: Telemetry
-    behavior: Literal["healthy", "slow", "busy-owner", "oom-on-big-batch", "crash", "rogue"] = "healthy"
+    behavior: Literal["healthy", "slow", "busy-owner", "sleeps-at-40%", "oom-on-big-batch",
+                      "crash", "rogue", "offline-then-back"] = "healthy"
     max_batch_size: int | None = Field(default=None, ge=1)
+    delay_s: float = Field(default=0, ge=0, le=30)
 
 
 class FitScore(BaseModel):
@@ -96,6 +99,8 @@ class JobManifest(BaseModel):
     timeout_s: int = 600
     cpus: float = 1.0
     mem_gb: float = 1.0
+    required_paths: list[str] = Field(default_factory=list)
+    estimated_runtime_s: float | None = Field(default=None, gt=0)
 
     @field_validator("files")
     @classmethod
@@ -111,6 +116,8 @@ class JobManifest(BaseModel):
     def _entrypoint_exists(self) -> JobManifest:
         if not self.entrypoint.endswith(".py") or self.entrypoint not in self.files:
             raise ValueError("entrypoint must be a .py file included in files")
+        if any(not path.startswith("/data/") or ".." in Path(path).parts for path in self.required_paths):
+            raise ValueError("required dataset paths must be absolute paths below /data")
         return self
 
 
@@ -183,6 +190,14 @@ class ApprovalRequest(BaseModel):
         return self.model_dump(exclude={"token_sha256"})
 
 
+class ResourceUsage(BaseModel):
+    """Container measurements recorded locally for Guardian's declared-vs-actual check."""
+    peak_memory_gb: float = Field(ge=0)
+    cpu_seconds: float = Field(ge=0)
+    memory_limit_gb: float = Field(gt=0)
+    cpu_limit: float = Field(gt=0)
+
+
 class RunResult(BaseModel):
     job_id: str
     node_id: str
@@ -196,3 +211,4 @@ class RunResult(BaseModel):
     approval_id: str | None = None
     artifacts: list[ArtifactInfo] = Field(default_factory=list)
     verification_notes: list[VerificationNote] = Field(default_factory=list)
+    resource_usage: ResourceUsage | None = None
