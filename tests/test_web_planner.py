@@ -87,3 +87,15 @@ def test_mesh_chat_loads_only_a_verified_prior(tmp_path):
         assert created["plan"]["configs"][0] == created["warm_start"]
 
     asyncio.run(scenario())
+
+
+def test_mesh_chat_selects_the_job_specific_sandbox_image(tmp_path):
+    ledger = SqliteLedger(str(tmp_path / "mesh.db"))
+    planner = WebPlanner(ledger, job_root=ROOT / "jobs", db=str(tmp_path / "graph.db"),
+                         llm=FakeLLM([GOOD]), runner=lambda *_: None)
+
+    async def scenario():
+        fashion = await planner.create("tune Fashion-MNIST", "fashion_mnist")
+        assert fashion["image"] == "experimentmesh/torch-cpu:0.1"
+
+    asyncio.run(scenario())

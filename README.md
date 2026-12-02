@@ -150,7 +150,8 @@ hub is not on localhost. QR pairing and asymmetric approval signatures remain a 
 Verified locally on December 2, 2026: the image completed a one-epoch Fashion-MNIST smoke run inside the
 network-disabled node sandbox, reached 61.17% test accuracy, and passed Guardian metric, secret, output-size,
 artifact-hash, and logged-loss checks. Reproduce it with `python -m evals.fashion_mnist_smoke`; the committed
-trace is `evals/results/fashion_mnist_smoke.json`.
+trace is `evals/results/fashion_mnist_smoke.json`. Mesh Chat selects this image automatically for the
+Fashion-MNIST workload; the quick system test continues to use `python:3.12-slim`.
 
 ## Test
 ```bash

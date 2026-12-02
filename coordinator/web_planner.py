@@ -17,6 +17,11 @@ from cli.mesh import manifest_from_dir
 from coordinator.graph import Runner, start_or_resume, sweep_runner
 from coordinator.llm import LLM, default_llm
 
+JOB_IMAGES = {
+    "fashion_mnist": "experimentmesh/torch-cpu:0.1",
+    "smoke": "python:3.12-slim",
+}
+
 
 class WebPlanner:
     def __init__(self, ledger, hub: str | None = None, job_root: Path | None = None,
@@ -72,13 +77,14 @@ class WebPlanner:
                                "plan_problems": prompt.get("plan_problems", [])})
         return result
 
-    async def create(self, goal: str, job_name: str, image: str = "python:3.12-slim",
+    async def create(self, goal: str, job_name: str, image: str | None = None,
                      timeout_s: int = 600) -> dict:
         if not goal.strip() or len(goal) > 2000:
             raise ValueError("goal must be between 1 and 2000 characters")
         if timeout_s < 1 or timeout_s > 3600:
             raise ValueError("timeout_s must be between 1 and 3600")
-        job = self._job(job_name, image, timeout_s)
+        selected_image = image or JOB_IMAGES.get(job_name, "python:3.12-slim")
+        job = self._job(job_name, selected_image, timeout_s)
         thread_id = uuid.uuid4().hex[:12]
         nodes = self.ledger.list_nodes()
         online = [n for n in nodes if n.get("telemetry")]
@@ -91,7 +97,7 @@ class WebPlanner:
                                       inputs={"goal": goal.strip(), "job": job.model_dump(),
                                               "nodes_summary": nodes_summary, "warm_start": warm_start})
         now = time.time()
-        record = self._view(thread_id, {"goal": goal.strip(), "job_name": job_name, "image": image,
+        record = self._view(thread_id, {"goal": goal.strip(), "job_name": job_name, "image": selected_image,
                                         "warm_start": warm_start, "created_at": now, "updated_at": now}, state)
         if llm and llm.usage:
             record["llm"] = {"model": llm.model, "calls": len(llm.usage),
