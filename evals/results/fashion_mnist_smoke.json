@@ -1,0 +1,80 @@
+{
+  "artifacts": [
+    {
+      "path": "model.pt",
+      "sha256": "177c502ad620cb9579bea1b8f3a1f2065ea7284736ec74fb6dd8e0245c4ef28b",
+      "size_bytes": 205376
+    },
+    {
+      "path": "result.json",
+      "sha256": "cfddb5191fa152fa7f54909d3539df0dbb5c4127cd3e8bba5b40bdaadadc722e",
+      "size_bytes": 54
+    }
+  ],
+  "duration_s": 3.472,
+  "environment": {
+    "machine": "arm64",
+    "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O"
+  },
+  "generated_at": "2026-12-02T16:47:47.051463+00:00",
+  "guardian": {
+    "checks": [
+      {
+        "detail": "status=completed, exit_code=0",
+        "name": "exit-status",
+        "passed": true
+      },
+      {
+        "detail": "2 metric values are finite and in range",
+        "name": "metric-sanity",
+        "passed": true
+      },
+      {
+        "detail": "66 bytes within 65536-byte limit",
+        "name": "log-size",
+        "passed": true
+      },
+      {
+        "detail": "205430 bytes within 10485760-byte limit",
+        "name": "output-size",
+        "passed": true
+      },
+      {
+        "detail": "no secret patterns detected",
+        "name": "secret-scan",
+        "passed": true
+      },
+      {
+        "detail": "hashed 2 regular files",
+        "name": "artifact-hashes",
+        "passed": true
+      },
+      {
+        "detail": "final logged loss matches result.json",
+        "name": "metric-artifact-match",
+        "passed": true
+      }
+    ],
+    "verdict": "pass"
+  },
+  "image": "experimentmesh/torch-cpu:0.1",
+  "metrics": [
+    {
+      "metrics": {
+        "loss": 1.8500776141881943,
+        "test_acc": 0.6117
+      },
+      "step": 1
+    }
+  ],
+  "parameters": {
+    "batch_size": 128,
+    "epochs": 1,
+    "hidden": 64,
+    "seed": 7,
+    "train_subset": 2048
+  },
+  "sandbox": "docker",
+  "status": "completed",
+  "suite": "fashion-mnist-sandbox-smoke"
+}

@@ -23,6 +23,8 @@ model = nn.Sequential(nn.Flatten(), nn.Linear(784, hidden), nn.ReLU(), nn.Linear
 opt = torch.optim.Adam(model.parameters(), lr=lr)
 loss_fn = nn.CrossEntropyLoss()
 
+last_loss = 0.0
+last_acc = 0.0
 for epoch in range(1, epochs + 1):
     model.train()
     total = 0.0
@@ -35,7 +37,11 @@ for epoch in range(1, epochs + 1):
     model.eval()
     with torch.no_grad():
         correct = sum((model(x).argmax(1) == y).sum().item() for x, y in tl)
-    acc = correct / len(test)
-    print("METRIC " + json.dumps({"step": epoch, "train_loss": total / len(train), "test_acc": acc}), flush=True)
+    last_loss = total / len(train)
+    last_acc = correct / len(test)
+    print("METRIC " + json.dumps({"step": epoch, "loss": last_loss, "test_acc": last_acc}), flush=True)
 
-torch.save(model.state_dict(), os.path.join(os.environ.get("OUT_DIR", "."), "model.pt"))
+out_dir = os.environ.get("OUT_DIR", ".")
+torch.save(model.state_dict(), os.path.join(out_dir, "model.pt"))
+with open(os.path.join(out_dir, "result.json"), "w", encoding="utf-8") as handle:
+    json.dump({"final_loss": last_loss, "test_acc": last_acc}, handle)

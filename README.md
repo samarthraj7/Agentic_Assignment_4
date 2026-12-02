@@ -145,6 +145,11 @@ hub is not on localhost. QR pairing and asymmetric approval signatures remain a 
 1. `docker build -f jobs/Dockerfile.torch-cpu -t experimentmesh/torch-cpu:0.1 jobs`
 2. `mesh submit jobs/fashion_mnist --image experimentmesh/torch-cpu:0.1`
 
+Verified locally on December 2, 2026: the image completed a one-epoch Fashion-MNIST smoke run inside the
+network-disabled node sandbox, reached 61.17% test accuracy, and passed Guardian metric, secret, output-size,
+artifact-hash, and logged-loss checks. Reproduce it with `python -m evals.fashion_mnist_smoke`; the committed
+trace is `evals/results/fashion_mnist_smoke.json`.
+
 ## Test
 ```bash
 .venv/bin/pytest -q      # Docker-only sandbox tests skip when Docker is absent
