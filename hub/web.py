@@ -1,49 +1,515 @@
-"""Dependency-free live operations dashboard served by the hub."""
+"""Dependency-free web app served by the hub: experiments, computers, approvals, reports and connection setup."""
 
 APP_HTML = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>ExperimentMesh Live</title><style>
-body.modern{--panel:#111a2c;--line:#263653;--muted:#94a5c6;--blue:#7aa7ff;--green:#57d9a7;background:radial-gradient(circle at 76% -8%,#253d75 0,transparent 30%),radial-gradient(circle at 18% 12%,#122b4d 0,transparent 26%),#070d19}.modern header{padding:16px max(24px,3vw);box-shadow:0 8px 28px #02071366}.modern .logo{width:36px;height:36px;border-radius:12px;position:relative}.modern .logo:after{content:'M';display:grid;place-items:center;height:100%;font-weight:800;color:white}.modern main{grid-template-columns:280px minmax(0,1fr)}.modern aside{padding:30px 18px;background:#080f1ddd}.modern .content{padding:30px clamp(18px,3vw,48px) 60px;max-width:1500px;width:100%;margin:auto}.modern .panel,.modern .kpi{box-shadow:0 14px 38px #02071335}.modern .panel{border-radius:18px;padding:20px}.modern .launcher{padding:24px;background:linear-gradient(145deg,#13213a,#0d1729);border-color:#35517f}.modern .launcher h2{font-size:22px;margin-bottom:6px}.new-experiment{float:right;margin:0 0 10px 12px!important;background:#172945!important;border:1px solid #46658f!important}.sweep-goal{display:block;font-size:11px;line-height:1.35;margin:4px 0 8px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.sweep-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.sweep-meta code{font-size:10px;color:#7f94ba}.hero{margin-bottom:18px;padding:30px;border:1px solid #31466b;border-radius:22px;background:linear-gradient(120deg,#14284a 0%,#111a30 55%,#1b1736 100%);overflow:hidden;position:relative}.hero:after{content:'';position:absolute;width:240px;height:240px;border-radius:50%;right:-90px;top:-130px;background:#7a64ff33;filter:blur(4px)}.hero-copy{position:relative;z-index:1;max-width:760px}.hero h1{font-size:clamp(28px,4vw,46px);line-height:1.08;letter-spacing:-1.2px;margin:0 0 12px}.hero p{font-size:15px;line-height:1.6;color:#b6c5e2;max-width:680px}.workflow{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:24px;position:relative;z-index:1}.step{display:flex;gap:12px;align-items:center;padding:13px;background:#07101f88;border:1px solid #ffffff18;border-radius:13px}.step b{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:#527ff3;color:white}.step span{font-size:12px;color:#91a5ca}.step strong{display:block;color:#edf3ff;font-size:13px}.readiness{display:flex;align-items:center;gap:13px;margin:0 0 18px;padding:14px 16px;border:1px solid #564522;background:#302719;border-radius:14px}.readiness.ready{border-color:#285c4d;background:#123329}.readiness-icon{width:34px;height:34px;display:grid;place-items:center;border-radius:10px;background:#f1bd6222;color:#ffd17c;font-size:18px}.readiness.ready .readiness-icon{background:#49d6a122;color:#79e2bd}.readiness strong{display:block;font-size:13px}.readiness span{color:#aebddb;font-size:12px}.quick-prompts{display:flex;gap:7px;flex-wrap:wrap;margin:10px 0 13px}.quick-prompts button{background:#152641;border:1px solid #35517f;color:#c9d8f4;padding:7px 10px}.modern button{transition:transform .15s ease,filter .15s ease;box-shadow:0 5px 15px #07101f55}.modern button:hover{transform:translateY(-1px);filter:brightness(1.12)}.modern .chat-form>button{min-height:72px;font-weight:700;background:linear-gradient(135deg,#477bea,#725ee8)}.modern textarea,.modern input,.modern select{border-color:#3b5279;background:#081221}.modern textarea:focus,.modern input:focus,.modern select:focus{outline:2px solid #6ea8fe66;border-color:#6ea8fe}.modern #plan-view{margin-top:16px!important;padding:16px;border:1px solid #263b5f;border-radius:13px;background:#091322}.modern .empty{padding:32px;background:#0a1323aa}.modern .node{border-radius:14px}.modern .kpi b{font-size:30px}.modern table{font-size:13px}.modern th{font-size:11px;text-transform:uppercase;letter-spacing:.5px}.modern header>.status{padding:6px 10px}@media(max-width:900px){.modern main{grid-template-columns:1fr}.modern aside{padding:16px;max-height:200px;overflow:auto}.workflow{grid-template-columns:1fr}.hero{padding:22px}.modern .chat-form>button{min-height:46px}}@media(max-width:560px){.modern header>.status{display:none}.hero h1{font-size:29px}.modern .content{padding:18px 12px 40px}.hero{border-radius:17px}.modern .panel{padding:15px}.readiness{align-items:flex-start}.new-experiment{float:none;width:100%;margin:0 0 12px!important}}
-:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,sans-serif;background:#08101f;color:#edf3ff;--panel:#111b31;--line:#263756;--muted:#8fa2c7;--blue:#6ea8fe;--green:#49d6a1;--amber:#f1bd62;--red:#ff6f7f}*{box-sizing:border-box}body{margin:0;background:radial-gradient(circle at 80% -10%,#172b55 0,transparent 35%),#08101f}header{display:flex;align-items:center;justify-content:space-between;padding:19px 3vw;border-bottom:1px solid var(--line);background:#0b1427dd;position:sticky;top:0;z-index:3;backdrop-filter:blur(12px)}h1{font-size:20px;margin:0;letter-spacing:.2px}.brand{display:flex;align-items:center;gap:11px}.logo{width:30px;height:30px;border-radius:9px;background:linear-gradient(135deg,#62a3ff,#7f5fff);box-shadow:0 0 28px #6c8cff66}.connection{font-size:12px;color:var(--muted)}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--green);margin-right:6px}main{display:grid;grid-template-columns:255px minmax(0,1fr);min-height:calc(100vh - 69px)}aside{padding:22px 15px;border-right:1px solid var(--line);background:#0b1425}.content{padding:22px 2.5vw 40px;min-width:0}h2{font-size:15px;margin:0 0 12px}h3{margin:7px 0;font-size:15px}.eyebrow{text-transform:uppercase;letter-spacing:1.3px;color:var(--muted);font-size:10px;margin-bottom:8px}.muted{color:var(--muted)}.sweep-item{padding:12px;border:1px solid transparent;border-radius:10px;margin-bottom:7px;cursor:pointer}.sweep-item:hover,.sweep-item.active{background:#16233e;border-color:#2d436c}.sweep-item strong{display:block;font-size:13px}.status{display:inline-flex;align-items:center;border-radius:99px;padding:3px 8px;font-size:11px;background:#213253;color:#bcd0f8}.status.completed{background:#153f38;color:#79e2bd}.status.running,.status.working{background:#17385d;color:#89beff}.status.failed,.status.rejected{background:#4a2530;color:#ff9eaa}.status.paused{background:#4a2530;color:#ff9eaa}.status.partial,.status.input-required,.status.awaiting-approval{background:#4a3a1d;color:#ffd17c}.kpis{display:grid;grid-template-columns:repeat(4,minmax(110px,1fr));gap:12px;margin:14px 0}.kpi,.panel{background:linear-gradient(150deg,#121e35,#0e182c);border:1px solid var(--line);border-radius:14px}.kpi{padding:15px}.kpi b{font-size:25px;display:block;margin-top:4px}.panel{padding:16px;margin-bottom:14px}.two{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(280px,.7fr);gap:14px}.chart{width:100%;height:260px;display:block}.chart text{fill:#8295bb;font-size:10px}.chart .grid{stroke:#253653;stroke-width:1}.legend{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;color:var(--muted)}.swatch{width:9px;height:9px;border-radius:2px;display:inline-block;margin-right:4px}table{width:100%;border-collapse:collapse;font-size:12px}th{text-align:left;color:var(--muted);font-weight:500;padding:9px 8px;border-bottom:1px solid var(--line)}td{padding:10px 8px;border-bottom:1px solid #1e2c47;vertical-align:top}tr:last-child td{border:0}code{color:#adc6ff;font-size:11px;word-break:break-all}.reason{max-width:280px;color:var(--muted);font-size:11px}.nodes,.approvals{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}.node,.approval{background:#0d172a;border:1px solid #223452;border-radius:11px;padding:12px}.bar{height:5px;background:#233552;border-radius:5px;overflow:hidden;margin:6px 0 9px}.bar i{display:block;height:100%;background:linear-gradient(90deg,#65a6ff,#7d75ff)}button,input,textarea,select{font:inherit}button{border:0;border-radius:8px;padding:8px 11px;margin:5px 4px 0 0;cursor:pointer;background:#487ff0;color:white}button.deny{background:#c84e60}input,textarea,select{padding:8px;margin:3px;background:#091225;color:white;border:1px solid #354970;border-radius:7px}input{width:78px}.chat-form{display:grid;grid-template-columns:minmax(250px,1fr) 150px 150px;gap:8px}.chat-form textarea{min-height:72px;resize:vertical}.chat-form select,.chat-form input{width:100%;height:40px}.plan-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:7px;margin:10px 0}.plan-grid code{display:block;padding:8px;background:#091225;border-radius:7px}.report{white-space:pre-wrap;line-height:1.5;background:#091225;padding:12px;border-radius:8px}.empty{padding:22px;color:var(--muted);text-align:center;border:1px dashed #2b3c5d;border-radius:11px}.correction{padding:8px 10px;border-left:3px solid var(--amber);background:#332b1c;margin:6px 0;font-size:12px}.verify.reproduced{border-left-color:var(--green);background:#123329}.verify.mismatch,.verify.rerun-failed{border-left-color:var(--red);background:#3a1d26}.verify.unverified{border-left-color:var(--muted);background:#1a2540}.status.reproduced{background:#153f38;color:#79e2bd}.status.mismatch,.status.rerun-failed{background:#4a2530;color:#ff9eaa}@media(max-width:900px){main{grid-template-columns:1fr}aside{border-right:0;border-bottom:1px solid var(--line)}.two,.chat-form{grid-template-columns:1fr}.kpis{grid-template-columns:repeat(2,1fr)}}
-.plan-actions{margin-top:14px}.plan-actions>.approve{display:block;min-width:130px;font-weight:700}.revision-row{display:flex;align-items:center;gap:8px;margin-top:7px;max-width:700px}.revision-row input{flex:1;width:auto;min-width:240px;margin:0}.revision-row button{margin:0;white-space:nowrap;background:#263b5f}@media(max-width:560px){.revision-row{align-items:stretch;flex-direction:column}.revision-row input{width:100%;min-width:0}.revision-row button{width:100%}}
-</style></head><body><header><div class="brand"><div class="logo"></div><div><h1>ExperimentMesh</h1><div class="connection"><span class="dot"></span><span id="connection">Hub connected</span></div></div></div><span class="status">Live operations</span></header><main><aside><div class="eyebrow">Experiment sweeps</div><div id="sweep-list"></div></aside><section class="content"><section class="panel"><div class="eyebrow">Mesh Chat</div><h2>What should the mesh optimize?</h2><div class="chat-form"><textarea id="plan-goal" maxlength="2000" placeholder="Example: Find a stable learning rate that minimizes loss"></textarea><div><select id="plan-job"></select><input id="hub-token" type="password" placeholder="Hub token (if set)"></div><button onclick="createPlan()">Generate plan</button></div><div id="plan-view" class="muted" style="margin-top:12px">Describe a goal to generate a guarded sweep plan.</div></section><div id="empty" class="empty">Run <code>mesh sweep</code> or generate a plan above to populate the live dashboard.</div><div id="dashboard" hidden><div class="eyebrow">Selected sweep</div><div style="display:flex;align-items:center;gap:10px"><h1 id="sweep-title"></h1><span id="sweep-status" class="status"></span></div><div class="kpis"><div class="kpi"><span class="muted">Jobs</span><b id="k-total">0</b></div><div class="kpi"><span class="muted">Completed</span><b id="k-completed">0</b></div><div class="kpi"><span class="muted">Active / waiting</span><b id="k-active">0</b></div><div class="kpi"><span class="muted">Failed</span><b id="k-failed">0</b></div></div><div class="two"><div class="panel"><h2>Live metric curves</h2><svg class="chart" id="chart" viewBox="0 0 760 260" preserveAspectRatio="none"></svg><div class="legend" id="legend"></div></div><div class="panel"><h2>Nodes</h2><div class="nodes" id="nodes"></div></div></div><div class="panel"><h2>Runs and Guardian verdicts</h2><div style="overflow:auto"><table><thead><tr><th>Job</th><th>Node / scheduling reason</th><th>Parameters</th><th>Status</th><th>Latest metric</th><th>Guardian</th></tr></thead><tbody id="jobs"></tbody></table></div><div id="corrections"></div></div></div><section class="panel"><h2>Pending owner approvals</h2><div id="approvals" class="approvals"></div></section></section></main><script>
+<title>ExperimentMesh</title>
+<style>
+:root{--bg:#f6f7f9;--surface:#fff;--sunken:#f1f3f5;--line:#e2e5e9;--line-strong:#cfd4da;--text:#1d2125;
+--muted:#5f6b76;--faint:#8a949e;--accent:#2f5d62;--accent-soft:#e7f0f0;--ok:#2d6a4f;--ok-soft:#e6f2ec;
+--warn:#8a5a00;--warn-soft:#fbf1dc;--bad:#a33a3a;--bad-soft:#f8e8e7;--info:#3b5b7a;--info-soft:#e8eef4;
+--s1:#2f5d62;--s2:#b5651d;--s3:#4a78a8;--s4:#7b5e7b;--s5:#4f7d4f;--s6:#8c6d1f;color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#111315;--surface:#181b1e;--sunken:#1e2226;--line:#2a2f34;
+--line-strong:#3a4047;--text:#e4e7ea;--muted:#a1aab3;--faint:#78828c;--accent:#7fb3b8;--accent-soft:#1f2e30;
+--ok:#7cc19a;--ok-soft:#1c2b24;--warn:#e0b35c;--warn-soft:#2e2717;--bad:#e08a8a;--bad-soft:#321e1e;
+--info:#9db8d4;--info-soft:#1d2630;--s1:#7fb3b8;--s2:#e0a060;--s3:#9aaad0;--s4:#c39ac3;--s5:#8fc08f;--s6:#d4b45a;
+color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+h1,h2,h3{margin:0;font-weight:600;letter-spacing:-.01em}h1{font-size:20px}h2{font-size:15px}h3{font-size:14px}
+p{margin:0}code{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted)}
+a{color:var(--accent)}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line-strong);background:var(--surface);border-radius:6px;padding:6px 12px;
+transition:background .15s,border-color .15s}
+button:hover{background:var(--sunken)}button:disabled{opacity:.55;cursor:default}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+button.primary:hover{filter:brightness(1.08);background:var(--accent)}
+button.danger{color:var(--bad)}button.link{border:0;background:none;padding:0;color:var(--accent)}
+input,select,textarea{background:var(--surface);border:1px solid var(--line-strong);border-radius:6px;padding:7px 10px;width:100%}
+input:focus,select:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+textarea{min-height:72px;resize:vertical}
+label{display:block;font-size:12px;font-weight:600;color:var(--muted);margin-bottom:4px}
+.topbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:16px;height:52px;padding:0 20px;
+background:var(--surface);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:600}
+.mark{width:22px;height:22px;border-radius:5px;background:var(--accent);display:grid;place-items:center;color:#fff;font-size:12px}
+.topbar .spacer{flex:1}.conn{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--faint)}.dot.on{background:var(--ok)}.dot.bad{background:var(--bad)}
+.layout{display:grid;grid-template-columns:232px minmax(0,1fr);min-height:calc(100vh - 52px)}
+nav{border-right:1px solid var(--line);background:var(--surface);padding:14px 10px;display:flex;flex-direction:column;gap:2px}
+nav a{display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:6px;color:var(--text);text-decoration:none}
+nav a:hover{background:var(--sunken)}nav a.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.count{font-size:11px;background:var(--warn-soft);color:var(--warn);border-radius:10px;padding:0 7px}
+.nav-title{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--faint);padding:16px 10px 6px}
+.sweep-item{display:block;width:100%;text-align:left;border:0;border-radius:6px;padding:7px 10px;background:none}
+.sweep-item.active{background:var(--sunken)}.sweep-item strong{display:block;font-weight:500;font-size:13px}
+.sweep-item span{font-size:12px;color:var(--muted)}
+main{padding:24px 28px 60px;max-width:1280px;width:100%}
+.view[hidden]{display:none}.stack{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.page-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;gap:16px}
+.page-head p{color:var(--muted);margin-top:2px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:8px}
+.card-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.card-head p{color:var(--muted);font-size:13px}.card-body{padding:16px}
+.steps{display:flex;gap:0;border:1px solid var(--line);border-radius:8px;background:var(--surface);overflow:hidden}
+.step{flex:1;display:flex;gap:10px;padding:10px 14px;border-right:1px solid var(--line)}.step:last-child{border-right:0}
+.step b{width:22px;height:22px;flex:none;border-radius:50%;border:1px solid var(--line-strong);display:grid;place-items:center;font-size:12px;color:var(--muted)}
+.step.done b{background:var(--accent);border-color:var(--accent);color:#fff}
+.step strong{display:block;font-size:13px}.step span{font-size:12px;color:var(--muted)}
+.notice{display:flex;gap:10px;align-items:center;padding:10px 14px;border-radius:8px;border:1px solid var(--line);background:var(--warn-soft)}
+.notice.ready{background:var(--ok-soft)}.notice strong{display:block}.notice span{color:var(--muted);font-size:13px}
+.form-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-top:12px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0 0}.chips button{font-size:12px;padding:3px 10px;border-radius:14px}
+.segmented{display:inline-flex;border:1px solid var(--line-strong);border-radius:6px;overflow:hidden}
+.segmented button{border:0;border-radius:0;padding:6px 12px}.segmented button.on{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.github-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px;padding:12px;border:1px dashed var(--line-strong);border-radius:8px}
+.github-fields[hidden]{display:none}.hint{font-size:12px;color:var(--muted);margin-top:4px}
+.form-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
+.status{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;padding:1px 8px;border-radius:10px;
+background:var(--sunken);color:var(--muted);white-space:nowrap}
+.status:before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.status.ok{background:var(--ok-soft);color:var(--ok)}.status.run{background:var(--info-soft);color:var(--info)}
+.status.wait{background:var(--warn-soft);color:var(--warn)}.status.bad{background:var(--bad-soft);color:var(--bad)}
+.status.run:before{animation:pulse 1.4s ease-in-out infinite}@keyframes pulse{50%{opacity:.3}}
+.plan-meta{display:flex;gap:8px;align-items:center;flex-wrap:wrap;color:var(--muted);font-size:13px}
+.plan-actions{display:grid;grid-template-columns:auto 1fr auto;gap:8px;margin-top:14px;align-items:center}
+.report{white-space:pre-wrap;background:var(--sunken);border-radius:6px;padding:10px 12px;font-size:13px;margin-top:8px}
+.error{color:var(--bad);font-size:13px;margin-top:8px}
+.kpis{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.kpi{padding:12px 16px}.kpi span{font-size:12px;color:var(--muted)}.kpi b{display:block;font-size:22px;font-weight:600}
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:16px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-weight:600;color:var(--muted);font-size:12px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--sunken)}
+td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}tr:last-child td{border-bottom:0}
+td .sub{font-size:12px;color:var(--muted)}
+.machines{display:grid;gap:0}
+.machine{display:grid;grid-template-columns:200px minmax(0,1fr);gap:16px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.machine:last-child{border-bottom:0}.machine .hw{font-size:12px;color:var(--muted)}
+.task{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;align-items:center}
+.task+.task{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.task .sub{font-size:12px;color:var(--muted)}
+.clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.idle{color:var(--faint);font-size:13px}
+.meter{height:6px;border-radius:3px;background:var(--sunken);overflow:hidden;margin-top:4px}
+.meter i{display:block;height:100%;background:var(--accent);transition:width .4s ease}
+.meter.cpu i{background:var(--s3)}
+.loads{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px;font-size:12px;color:var(--muted)}
+.chart{width:100%;height:auto;display:block}.chart text{fill:var(--faint);font-size:11px}
+.chart .grid{stroke:var(--line);stroke-width:1}
+.legend{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:var(--muted);margin-top:8px}
+.legend i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
+.feed{list-style:none;margin:0;padding:0;max-height:330px;overflow:auto}
+.feed li{display:grid;grid-template-columns:62px minmax(0,1fr);gap:8px;padding:7px 16px;border-bottom:1px solid var(--line);font-size:13px}
+.feed time{color:var(--faint);font-size:12px;font-variant-numeric:tabular-nums}
+.feed .k-correction{color:var(--warn)}.feed .k-verification{color:var(--info)}.feed .k-bad{color:var(--bad)}
+.empty{padding:24px;text-align:center;color:var(--muted)}
+.grid-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:16px}
+.limits{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.row.between{justify-content:space-between}
+.cmd{position:relative;background:var(--sunken);border:1px solid var(--line);border-radius:6px;padding:10px 12px;
+font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;word-break:break-all;margin-top:8px}
+.cmd button{position:absolute;top:6px;right:6px;font-size:11px;padding:2px 8px}
+ol.how{margin:8px 0 0;padding-left:18px;color:var(--muted)}ol.how li{margin:4px 0}
+@media(max-width:900px){.layout{grid-template-columns:minmax(0,1fr)}nav{border-right:0;border-bottom:1px solid var(--line);flex-direction:row;flex-wrap:wrap}
+.nav-title,#sweep-list{display:none}.two,.form-grid{grid-template-columns:minmax(0,1fr)}.kpis{grid-template-columns:repeat(2,1fr)}
+.machine{grid-template-columns:1fr}main{padding:16px}}
+@media(max-width:560px){.steps{flex-direction:column}.step{border-right:0;border-bottom:1px solid var(--line)}
+.github-fields,.plan-actions,.limits{grid-template-columns:1fr}.topbar .conn span:last-child{display:none}}
+</style></head>
+<body>
+<header class="topbar">
+  <div class="brand"><div class="mark">M</div>ExperimentMesh</div>
+  <div class="spacer"></div>
+  <span id="top-node-status" class="status">Checking computers…</span>
+  <div class="conn"><span class="dot" id="conn-dot"></span><span id="connection">Connecting to hub…</span></div>
+</header>
+<div class="layout">
+<nav aria-label="Main">
+  <a href="#experiments" data-nav="experiments">Experiments</a>
+  <a href="#computers" data-nav="computers">My computers</a>
+  <a href="#approvals" data-nav="approvals">Approvals <span class="count" id="approval-count" hidden>0</span></a>
+  <a href="#reports" data-nav="reports">Reports</a>
+  <a href="#connect" data-nav="connect">Connect</a>
+  <div class="nav-title">Past experiments</div>
+  <div id="sweep-list"></div>
+</nav>
+<main>
+
+<section class="view stack" data-view="experiments">
+  <div class="page-head"><div><h1>Train and compare models using your connected computers</h1>
+    <p>Describe a goal, review the suggested settings, then watch each computer run its share with safety checks.</p></div>
+    <button type="button" data-action="new-experiment">＋ New experiment</button></div>
+  <div class="steps" id="steps">
+    <div class="step" data-step="1"><b>1</b><div><strong>Connect computers</strong><span>Start ExperimentMesh on each laptop</span></div></div>
+    <div class="step" data-step="2"><b>2</b><div><strong>Review the settings</strong><span>Approve them or ask for changes</span></div></div>
+    <div class="step" data-step="3"><b>3</b><div><strong>Watch the results</strong><span>See which computer runs what, live</span></div></div>
+  </div>
+  <div id="readiness" class="notice"><div><strong id="readiness-title">Checking computers…</strong>
+    <span id="readiness-copy">Loading the list of connected computers.</span></div></div>
+
+  <div class="card" id="launcher">
+    <div class="card-head"><div><h2>New experiment</h2><p>What would you like to test or improve?</p></div>
+      <div class="segmented" role="group" aria-label="Project type">
+        <button type="button" class="on" data-project="ml">ML experiment</button>
+        <button type="button" data-project="coding">Coding project</button></div></div>
+    <div class="card-body">
+      <label for="plan-goal">Goal</label>
+      <textarea id="plan-goal" maxlength="2000" aria-label="Experiment goal"
+        placeholder="Example: Find a stable learning rate that minimizes Fashion-MNIST loss"></textarea>
+      <div class="chips">
+        <button type="button" data-prompt="Find a stable learning rate that minimizes Fashion-MNIST loss">Tune learning rate</button>
+        <button type="button" data-prompt="Compare small hidden-layer sizes and maximize test accuracy">Maximize accuracy</button>
+        <button type="button" data-prompt="Run a quick system test and verify the result on another computer">Safety check demo</button>
+      </div>
+      <div class="github-fields" id="github-fields" hidden>
+        <div><label for="gh-repo">GitHub repository</label><input id="gh-repo" placeholder="owner/name" aria-label="GitHub repository">
+          <div class="hint">The approved report is committed here.</div></div>
+        <div><label for="gh-users">Collaborators' GitHub IDs</label><input id="gh-users" placeholder="samarthraj7, RheshaVinod" aria-label="Collaborators GitHub IDs">
+          <div class="hint">Everyone whose computer works on this project. Comma separated.</div></div>
+      </div>
+      <div class="form-grid">
+        <div><label for="plan-job">Workload</label><select id="plan-job" aria-label="Built-in job"></select></div>
+        <div><label for="hub-token">Access key</label><input id="hub-token" type="password" aria-label="Access key" placeholder="Needed on the shared hub"></div>
+        <div class="form-actions" style="align-self:end;margin:0"><button class="primary" type="button" data-action="create-plan">Create experiment plan</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card"><div class="card-head"><h2>Plan</h2><span class="hint">Nothing runs until you approve it.</span></div>
+    <div class="card-body" id="plan-view"><span class="hint">The suggested settings will appear here. Review them before starting.</span></div></div>
+
+  <div id="empty" class="card empty">No experiments yet. Create a plan above to start the first one.</div>
+
+  <div id="dashboard" class="stack" hidden>
+    <div class="page-head"><div><h1 id="sweep-title"></h1><p id="sweep-sub"></p></div><span id="sweep-status" class="status"></span></div>
+    <div class="kpis">
+      <div class="card kpi"><span>Total jobs</span><b id="k-total">0</b></div>
+      <div class="card kpi"><span>Running / waiting</span><b id="k-active">0</b></div>
+      <div class="card kpi"><span>Finished</span><b id="k-completed">0</b></div>
+      <div class="card kpi"><span>Failed or blocked</span><b id="k-failed">0</b></div>
+    </div>
+    <div class="card"><div class="card-head"><div><h2>Running now</h2><p>Which computer is working on which job in this experiment.</p></div></div>
+      <div class="machines" id="nodes"></div></div>
+    <div class="two">
+      <div class="card"><div class="card-head"><h2>Live results</h2><span class="hint" id="chart-metric"></span></div>
+        <div class="card-body"><svg class="chart" id="chart" viewBox="0 0 760 240" role="img" aria-label="Metric curves"></svg>
+        <div class="legend" id="legend"></div></div></div>
+      <div class="card"><div class="card-head"><h2>Activity</h2><span class="hint">Newest first</span></div><ul class="feed" id="activity"></ul></div>
+    </div>
+    <div class="card"><div class="card-head"><h2>Jobs and safety checks</h2></div>
+      <div style="overflow:auto"><table><thead><tr><th>Job</th><th>Computer and why it was chosen</th><th>Status</th>
+      <th>Progress</th><th>Latest result</th><th>Safety check</th></tr></thead><tbody id="jobs"></tbody></table></div></div>
+  </div>
+</section>
+
+<section class="view stack" data-view="computers" hidden>
+  <div class="page-head"><div><h1>My computers</h1><p>Live load, current work, owner limits and the kill switch for every registered computer.</p></div></div>
+  <div class="grid-cards" id="my-computers"></div>
+</section>
+
+<section class="view stack" data-view="approvals" hidden>
+  <div class="page-head"><div><h1>Approvals</h1><p>Jobs paused until the computer's owner approves them. Use your owner token.</p></div></div>
+  <div class="grid-cards" id="approvals"></div>
+</section>
+
+<section class="view stack" data-view="reports" hidden>
+  <div class="page-head"><div><h1>Reports</h1><p>Finished experiments. Coding projects can commit their report to GitHub after you approve it.</p></div></div>
+  <div class="stack" id="reports-list"></div>
+</section>
+
+<section class="view stack" data-view="connect" hidden>
+  <div class="page-head"><div><h1>Connect</h1><p>Add a computer to the mesh, or let Claude Code start experiments for you.</p></div></div>
+  <div class="card"><div class="card-head"><h2>Add a computer</h2></div><div class="card-body">
+    <ol class="how"><li>Install Docker and clone the repository, then <code>pip install -e .</code></li>
+      <li>Check the machine is ready:</li></ol>
+    <div class="cmd" data-cmd>mesh doctor --hub <span class="hub-url"></span></div>
+    <ol class="how" start="3"><li>Start the node (it connects out to the hub, no open ports needed):</li></ol>
+    <div class="cmd" data-cmd>HUB_URL=<span class="hub-url"></span> NODE_NAME=your-name python -m node.daemon</div>
+    <p class="hint">Limits for what others may run live in <code>~/.experimentmesh/grant.json</code> on that computer.</p>
+  </div></div>
+  <div class="card"><div class="card-head"><h2>Connect Claude Code</h2><span class="status">MCP server</span></div><div class="card-body">
+    <p>Run once in the repository folder. Claude Code can then list computers, propose experiments and report status.
+      It cannot approve a plan: approval stays here, with a person.</p>
+    <div class="cmd" data-cmd>claude mcp add experimentmesh -e HUB_URL=<span class="hub-url"></span> -e MESH_HUB_TOKEN=&lt;access key&gt; -- "$PWD/.venv/bin/python" -m cli.mcp_server</div>
+    <p class="hint">Tools: list_computers, list_workloads, create_plan, get_plan, list_experiments, experiment_status.</p>
+  </div></div>
+  <div class="card"><div class="card-head"><h2>GitHub for coding projects</h2></div><div class="card-body">
+    <p>Coding projects must name their repository and every collaborator's GitHub ID. With <code>GITHUB_TOKEN</code> set on the hub,
+      each ID is checked as a collaborator on the repository, and the finished report is committed there once you approve it.</p>
+  </div></div>
+</section>
+</main></div>
+
+<script>
+const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const colors=['#69a8ff','#50d9a5','#ffbd66','#b790ff','#ff7186','#4fd5e6'];
-let sweeps=[],nodes=[],plans=[],runs=[],auditEntries=[],auditState={},activePlan=null,current=null,events=new Map(),stream=null,lastSeq=0,startingNew=false;
-const statusLabels={'awaiting-approval':'Ready to review','input-required':'Needs approval',working:'Running',running:'Running',completed:'Finished',failed:'Failed',rejected:'Blocked',partial:'Partly finished',online:'Connected',offline:'Offline',assigned:'Waiting to start',submitted:'Submitted',timeout:'Timed out',reproduced:'Verified',mismatch:'Different result','rerun-failed':'Check failed',unverified:'Not verified',paused:'Paused',queued:'Waiting'};
-const badge=s=>`<span class="status ${esc(s)}">${esc(statusLabels[s]||String(s).replaceAll('-',' '))}</span>`;
-async function json(url,options){const r=await fetch(url,options);if(!r.ok)throw new Error((await r.json()).detail||r.statusText);return r.json()}
-function writeOptions(body){const token=document.querySelector('#hub-token').value.trim();if(token)sessionStorage.setItem('mesh-token',token);return{method:'POST',headers:{'content-type':'application/json',...(token?{'authorization':`Bearer ${token}`}:{})},body:JSON.stringify(body)}}
-async function createPlan(){const goal=document.querySelector('#plan-goal').value.trim(),job_name=document.querySelector('#plan-job').value;if(!goal)return alert('Enter an experiment goal.');document.querySelector('#plan-view').textContent='Planner is validating a proposal…';try{activePlan=await json('/plans',writeOptions({goal,job_name}));renderPlan()}catch(e){document.querySelector('#plan-view').textContent=e.message}}
-function newExperiment(){startingNew=true;activePlan=null;current=null;events.clear();lastSeq=0;if(stream){stream.close();stream=null}document.querySelector('#plan-goal').value='';document.querySelector('#plan-view').textContent='The suggested settings will appear here. Review them before starting.';document.querySelector('#dashboard').hidden=true;const empty=document.querySelector('#empty');empty.hidden=false;empty.textContent='Choose a goal above to create your next experiment. Past experiments remain available on the left.';document.querySelector('.launcher').scrollIntoView({behavior:'smooth',block:'start'});document.querySelector('#plan-goal').focus()}
-async function decidePlan(approved){if(!activePlan)return;const field=document.querySelector('#plan-feedback'),feedback=approved?'':field.value.trim();if(!approved&&!feedback){field.focus();return alert('Describe what Gemini should change before requesting a revised plan.')}try{activePlan=await json(`/plans/${encodeURIComponent(activePlan.thread_id)}/decision`,writeOptions({approved,feedback}));renderPlan()}catch(e){alert(e.message)}}
-function renderPlan(){const p=activePlan,el=document.querySelector('#plan-view');if(!p)return;const plan=p.plan||{};el.innerHTML=`<div>${badge(p.status)} <code>${esc(p.thread_id)}</code> · ${esc(p.job_name)}</div><h3>${esc(p.goal)}</h3>${plan.configs?`<div class="muted">${esc(plan.rationale||'')}</div><div class="plan-grid">${plan.configs.map(c=>`<code>${esc(JSON.stringify(c))}</code>`).join('')}</div><div class="muted">Objective: ${esc(plan.objective)} · source: ${esc(plan.source)}</div>`:''}${p.status==='awaiting-approval'?`<div class="plan-actions"><button class="approve" onclick="decidePlan(true)">Approve</button><div class="revision-row"><input id="plan-feedback" placeholder="Describe what Gemini should change"><button type="button" onclick="decidePlan(false)">Request changes</button></div></div>`:''}${p.status==='running'?'<p>Running in the background. Live results will appear below.</p>':''}${p.report?`<h3>Report</h3><div class="report">${esc(p.report)}</div>`:''}${p.error?`<div class="correction">${esc(p.error)}</div>`:''}`}
-async function decide(id,decision){const token=prompt('Owner approval token');if(!token)return;const card=document.querySelector(`[data-id="${CSS.escape(id)}"]`),limits={};for(const key of ['cpus','mem_gb','timeout_s']){const v=card.querySelector(`[name="${key}"]`).value;if(v)limits[key]=Number(v)}try{await json(`/approvals/${encodeURIComponent(id)}/decision`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({decision,token,limits,reason:decision==='denied'?'Denied by owner':'Approved by owner'})});await refreshBase()}catch(e){alert(e.message)}}
-function renderApprovals(items){const pending=items.filter(a=>a.status==='pending');document.querySelector('#approvals').innerHTML=pending.length?pending.map(a=>`<article class="approval" data-id="${esc(a.approval_id)}"><div>${badge('input-required')}</div><h3>${esc(a.job_id)}</h3><div class="muted">${esc(a.node_name)} · ${esc(a.image)}</div><p>${a.cpus} CPU · ${a.mem_gb} GB · ${a.timeout_s}s</p><div><input name="cpus" type="number" min=".1" step=".1" placeholder="CPU"><input name="mem_gb" type="number" min=".1" step=".1" placeholder="GB"><input name="timeout_s" type="number" min="1" placeholder="sec"></div><button onclick="decide('${esc(a.approval_id)}','approved')">Approve</button><button class="deny" onclick="decide('${esc(a.approval_id)}','denied')">Deny</button></article>`).join(''):'<div class="empty">No jobs waiting for approval.</div>'}
-function workloadName(name){return name==='fashion_mnist'?'Fashion-MNIST training':name==='smoke'?'Quick system test':'Experiment'}
-function planForSweep(sweep){return plans.find(p=>p.outcome?.sweep_id===sweep.sweep_id)}
-function renderSweepList(){document.querySelector('#sweep-list').innerHTML=sweeps.length?sweeps.map(s=>{const p=planForSweep(s),title=p?workloadName(p.job_name):'Experiment run',goal=p?.goal||`${s.assignments?.length||0} jobs`;return`<div class="sweep-item ${current?.sweep_id===s.sweep_id?'active':''}" onclick="selectSweep('${esc(s.sweep_id)}')" title="Experiment ID: ${esc(s.sweep_id)}"><strong>${esc(title)}</strong><span class="sweep-goal">${esc(goal)}</span><div class="sweep-meta">${badge(s.status)}<span class="muted">${s.assignments?.length||0} jobs</span><code>${esc(s.sweep_id)}</code></div></div>`}).join(''):'<div class="muted">No sweeps yet</div>'}
-async function refreshBase(){try{const data=await Promise.all(['/sweeps','/nodes','/approvals','/plans','/runs','/audit','/audit/verify'].map(u=>json(u)));sweeps=data[0];nodes=data[1];plans=data[3];runs=data[4];auditEntries=data[5];auditState=data[6];renderApprovals(data[2]);renderSweepList();renderCorePages();if(activePlan){activePlan=await json(`/plans/${encodeURIComponent(activePlan.thread_id)}`);renderPlan()}else if(plans.length&&!startingNew){activePlan=plans[0];renderPlan()}document.querySelector('#connection').textContent='Hub connected';if(!current&&sweeps.length&&!startingNew)await selectSweep(sweeps[0].sweep_id);if(current){const fresh=sweeps.find(s=>s.sweep_id===current.sweep_id);if(fresh)current={...current,...fresh};render()}}catch(e){document.querySelector('#connection').textContent='Hub unavailable'}}
-async function selectSweep(id){if(stream)stream.close();current=await json(`/sweeps/${encodeURIComponent(id)}`);events.clear();lastSeq=0;for(const event of await json(`/sweeps/${encodeURIComponent(id)}/events`))ingest(event,false);connectStream();renderSweepList();render()}
-function connectStream(){if(!current)return;stream=new EventSource(`/sweeps/${encodeURIComponent(current.sweep_id)}/stream?after=${lastSeq}`);stream.addEventListener('sweep',e=>{const event=JSON.parse(e.data);ingest(event,true)});stream.onopen=()=>document.querySelector('#connection').textContent='Live stream connected';stream.onerror=()=>document.querySelector('#connection').textContent='Reconnecting live stream…'}
-function ingest(event,draw=true){if(event.seq){if(events.has(String(event.seq)))return;events.set(String(event.seq),event);lastSeq=Math.max(lastSeq,Number(event.seq))}else events.set(`${event.type}-${events.size}`,event);if(event.type==='sweep-complete'&&current)current.status=event.status;if(draw)render()}
-function jobsState(){const jobs={};for(const a of current?.assignments||[])jobs[a.job_id]={...a,status:a.node_id?'assigned':'rejected',metrics:[],guardian:'—',approval:'—'};for(const e of events.values()){const id=e.job_id;if(id&&!jobs[id])jobs[id]={job_id:id,node_id:e.node_id,node_name:e.node_name,params:{},reason:'retry',metrics:[],status:'queued',guardian:'—'};const j=id?jobs[id]:null;if(e.type==='assignment'&&j){j.params=e.params||j.params;j.reason=e.reason||j.reason;j.node_name=e.node_name||j.node_name}if(e.type==='status'&&j){j.status=e.state;j.statusText=e.text}if(e.type==='metric'&&j){j.metrics.push(e.metric);j.status='working'}if(e.type==='result'&&j){j.run=e.run;j.status=e.run.status;j.approval=e.run.approval_id?'approved':'—';j.guardian=(e.run.verification_notes||[]).map(n=>`${n.stage}: ${n.verdict}`).join(' · ')||'—'}}for(const run of current?.runs||[]){const id=run.job_id;if(!jobs[id])jobs[id]={job_id:id,node_id:run.node_id,params:{},reason:'retry',metrics:[]};jobs[id].run=run;jobs[id].status=run.status;jobs[id].metrics=run.metrics||jobs[id].metrics;jobs[id].approval=run.approval_id?'approved':'—';jobs[id].guardian=(run.verification_notes||[]).map(n=>`${n.stage}: ${n.verdict}`).join(' · ')||'—'}return jobs}
-function friendlyRunName(job){const p=job.params||{};let setting;if(p.hidden!==undefined)setting=`Hidden layer: ${p.hidden}`;else if(p.lr!==undefined)setting=`Learning rate: ${p.lr}`;else if(p.batch_size!==undefined)setting=`Batch size: ${p.batch_size}`;else{const number=String(job.job_id||'').match(/-(\d+)(?:-|$)/)?.[1];setting=number?`Configuration ${Number(number)}`:'Experiment run'}return /-v\d+$/.test(String(job.job_id||''))?`Verification · ${setting}`:setting}
-function renderChart(jobs){const svg=document.querySelector('#chart'),series=Object.values(jobs).map((j,i)=>{const points=(j.metrics||[]).map(m=>{const entries=Object.entries(m.metrics||{});const pair=entries.find(([k])=>k.toLowerCase().includes('loss'))||entries[0];return pair&&Number.isFinite(Number(pair[1]))?[Number(m.step),Number(pair[1])]:null}).filter(Boolean);return{job:j.job_id,label:friendlyRunName(j),points,color:colors[i%colors.length]}}).filter(s=>s.points.length);if(!series.length){svg.innerHTML='<text x="300" y="130">Waiting for metrics…</text>';document.querySelector('#legend').innerHTML='';return}const all=series.flatMap(s=>s.points),xmax=Math.max(1,...all.map(p=>p[0])),ymin=Math.min(...all.map(p=>p[1])),ymax=Math.max(...all.map(p=>p[1])),range=Math.max(ymax-ymin,.000001),X=x=>50+(x/xmax)*680,Y=y=>220-((y-ymin)/range)*185;let out='';for(let i=0;i<5;i++){const y=35+i*46;out+=`<line class="grid" x1="50" y1="${y}" x2="730" y2="${y}"/><text x="5" y="${y+3}">${(ymax-i*range/4).toPrecision(3)}</text>`}out+=`<line class="grid" x1="50" y1="220" x2="730" y2="220"/><text x="360" y="250">step</text>`;for(const s of series){const path=s.points.map((p,i)=>`${i?'L':'M'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ');out+=`<path d="${path}" fill="none" stroke="${s.color}" stroke-width="2.5" vector-effect="non-scaling-stroke"/>`}svg.innerHTML=out;document.querySelector('#legend').innerHTML=series.map(s=>`<span><i class="swatch" style="background:${s.color}"></i><strong>${esc(s.label)}</strong> <code>${esc(s.job)}</code></span>`).join('')}
-async function nodeControl(id,action){const token=prompt(`Owner token to ${action} this node`);if(!token)return;const r=await fetch(`/nodes/${id}/control`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action,token})});const d=await r.json().catch(()=>({}));alert(r.ok?`${action}: ${d.delivered?'delivered to node':'node offline, NOT delivered: run mesh pause on that machine'}`:`refused: ${d.detail||r.status}`)}
-function renderNodes(){document.querySelector('#nodes').innerHTML=nodes.length?nodes.map(n=>{const t=n.telemetry||{},cpu=Number(t.cpu_percent||0);return`<article class="node"><div>${badge(n.online?'online':'offline')}</div><h3>${esc(n.name)}</h3><div class="muted">${esc(n.capabilities?.accelerator||'cpu')} · ${n.capabilities?.cpu_count||'?'} cores</div><div class="bar"><i style="width:${Math.min(cpu,100)}%"></i></div><small>${cpu.toFixed(0)}% CPU · ${Number(t.ram_free_gb||0).toFixed(1)} GB free</small><div>${t.paused?badge('paused'):''}<button class="${t.paused?'':'deny'}" onclick="nodeControl('${esc(n.node_id)}','${t.paused?'resume':'pause'}')">${t.paused?'Resume':'Pause (kill switch)'}</button></div></article>`}).join(''):'<div class="empty">No nodes</div>'}
-function render(){if(!current)return;document.querySelector('#empty').hidden=true;document.querySelector('#dashboard').hidden=false;document.querySelector('#sweep-title').textContent=current.sweep_id;const st=document.querySelector('#sweep-status');st.className=`status ${current.status}`;st.textContent=current.status;const jobs=jobsState(),values=Object.values(jobs);document.querySelector('#k-total').textContent=values.length;document.querySelector('#k-completed').textContent=values.filter(j=>j.status==='completed').length;document.querySelector('#k-active').textContent=values.filter(j=>['assigned','working','input-required','submitted'].includes(j.status)).length;document.querySelector('#k-failed').textContent=values.filter(j=>['failed','rejected','timeout'].includes(j.status)).length;document.querySelector('#jobs').innerHTML=values.map(j=>{const last=j.metrics?.at(-1),latest=last?Object.entries(last.metrics||{}).map(([k,v])=>`${esc(k)}=${Number(v).toPrecision(4)}`).join(', '):'—';return`<tr><td><strong>${esc(friendlyRunName(j))}</strong><div><code>${esc(j.job_id)}</code></div></td><td><strong>${esc(j.node_name||j.node_id||'unscheduled')}</strong><div class="reason">${esc(j.reason||'')}</div></td><td><code>${esc(JSON.stringify(j.params||{}))}</code></td><td>${badge(j.status||'queued')}</td><td>${latest}</td><td>${esc(j.guardian||'—')}<div class="muted">${esc(j.approval||'')}</div></td></tr>`}).join('');const corrections=[...events.values()].filter(e=>e.type==='correction');const verifications=[...events.values()].filter(e=>e.type==='verification');document.querySelector('#corrections').innerHTML=corrections.map(c=>`<div class="correction">Correction (${esc(c.kind||'downsize')}): ${esc(c.original_job_id)} → ${esc(c.retry_job_id)} · ${esc(c.reason)}</div>`).join('')+verifications.map(v=>`<div class="correction verify ${esc(v.verdict)}">Cross-node ${badge(v.verdict)} <code>${esc(v.job_id)}</code> · ${esc(v.reason)}</div>`).join('');renderChart(jobs);renderNodes()}
-function friendlyStaticCopy(){document.querySelector('aside .eyebrow').textContent='Past experiments';document.querySelector('#empty').innerHTML='Your experiment history will appear here after you start the first experiment.';document.querySelector('#hub-token').placeholder='Access key';document.querySelector('#hub-token').setAttribute('aria-label','Access key');const hero=document.querySelector('.hero');hero.querySelector('.eyebrow').textContent='Run safely across multiple computers';hero.querySelector('h1').textContent='Train and compare models using your connected computers.';hero.querySelector('p').textContent='Describe your goal, review the suggested settings, and watch each computer run its assigned work safely.';const steps=hero.querySelectorAll('.step');steps[0].querySelector('strong').textContent='Connect computers';steps[0].querySelector('span').textContent='Start ExperimentMesh on each laptop';steps[1].querySelector('strong').textContent='Review the settings';steps[1].querySelector('span').textContent='Approve them or ask for changes';steps[2].querySelector('strong').textContent='Watch the results';steps[2].querySelector('span').textContent='See progress and safety checks';const promptButtons=document.querySelectorAll('.quick-prompts button');promptButtons[2].textContent='Safety check demo';document.querySelector('.launcher h2').textContent='What would you like to test or improve?';document.querySelector('.chat-form>button').textContent='Create experiment plan →';document.querySelector('#plan-view').textContent='The suggested settings will appear here. Review them before starting.';const headingLabels={'Pending owner approvals':'Jobs waiting for your approval','Live metric curves':'Live results','Nodes':'Connected computers','Runs and Guardian verdicts':'Jobs and safety checks'};document.querySelectorAll('.content h2').forEach(h=>{if(headingLabels[h.textContent])h.textContent=headingLabels[h.textContent]});const headers=['Job','Computer and why it was chosen','Settings','Status','Latest result','Safety check'];document.querySelectorAll('#jobs').forEach(body=>body.closest('table').querySelectorAll('th').forEach((th,i)=>th.textContent=headers[i]));document.querySelector('#k-total').previousElementSibling.textContent='Total jobs';document.querySelector('#k-active').previousElementSibling.textContent='Running / waiting'}
-function friendlyPlanCopy(){const view=document.querySelector('#plan-view');view.querySelectorAll('.muted').forEach(el=>{if(el.textContent.startsWith('Objective:'))el.textContent=el.textContent.replace('Objective:','How success is measured:').replace(' · source: ',' · Plan created by: ')})}
-const technicalRenderPlan=renderPlan;renderPlan=function(){technicalRenderPlan();friendlyPlanCopy()};
-const technicalRenderSweepList=renderSweepList;renderSweepList=function(){technicalRenderSweepList();if(!sweeps.length)document.querySelector('#sweep-list').textContent='No experiments yet'};
-function friendlyJobNames(){document.querySelectorAll('#plan-job option').forEach(option=>{option.textContent=option.value==='fashion_mnist'?'Fashion-MNIST training':option.value==='smoke'?'Quick system test':option.value})}
-function updateFriendlyReadiness(){const online=nodes.filter(n=>n.online&&!n.telemetry?.paused),box=document.querySelector('#readiness'),title=document.querySelector('#readiness-title'),copy=document.querySelector('#readiness-copy'),top=document.querySelector('#top-node-status');if(!box)return;if(online.length){box.classList.add('ready');box.querySelector('.readiness-icon').textContent='✓';title.textContent=`${online.length} computer${online.length===1?'':'s'} ready`;copy.textContent='You can create a plan and start the experiment.';top.textContent=`${online.length} computer${online.length===1?'':'s'} connected`;top.className='status completed'}else{box.classList.remove('ready');box.querySelector('.readiness-icon').textContent='!';title.textContent='No computers connected';copy.textContent='Start ExperimentMesh on a laptop before running the experiment. You can still create and review a plan.';top.textContent='0 computers connected';top.className='status awaiting-approval'}}
-function usePrompt(text){const field=document.querySelector('#plan-goal');field.value=text;field.focus()}
-function enhanceShell(){document.body.classList.add('modern');const content=document.querySelector('.content'),launcher=content.querySelector('.panel');launcher.classList.add('launcher');launcher.insertAdjacentHTML('afterbegin','<button type="button" class="new-experiment" onclick="newExperiment()">＋ New experiment</button>');launcher.querySelector('.eyebrow').textContent='Run an experiment';launcher.querySelector('h2').textContent='Describe what you want the mesh to optimize';launcher.insertAdjacentHTML('beforebegin',`<section class="hero"><div class="hero-copy"><div class="eyebrow">Distributed experimentation, with guardrails</div><h1>From a question to a verified model—across your devices.</h1><p>Plan with Gemini, schedule by live hardware, execute in isolated containers, and verify the winner on another node.</p></div><div class="workflow"><div class="step"><b>1</b><div><strong>Connect nodes</strong><span>Bring laptops or a VM online</span></div></div><div class="step"><b>2</b><div><strong>Review the plan</strong><span>Approve or revise the search</span></div></div><div class="step"><b>3</b><div><strong>Watch and verify</strong><span>Follow metrics and Guardian checks</span></div></div></div></section><div id="readiness" class="readiness"><div class="readiness-icon">!</div><div><strong id="readiness-title">Checking compute nodes…</strong><span id="readiness-copy">The hub is connected. Node availability is loading.</span></div></div>`);launcher.querySelector('h2').insertAdjacentHTML('afterend',`<div class="quick-prompts"><button type="button" onclick="usePrompt('Find a stable learning rate that minimizes Fashion-MNIST loss')">Tune learning rate</button><button type="button" onclick="usePrompt('Compare small hidden-layer sizes and maximize test accuracy')">Maximize accuracy</button><button type="button" onclick="usePrompt('Run a safe smoke test and verify the result on another node')">Verification demo</button></div>`);const goal=document.querySelector('#plan-goal'),job=document.querySelector('#plan-job'),token=document.querySelector('#hub-token'),action=document.querySelector('.chat-form>button');goal.placeholder='Example: Find a stable learning rate that minimizes Fashion-MNIST loss';goal.setAttribute('aria-label','Experiment goal');job.setAttribute('aria-label','Built-in job');job.title='Choose the workload to optimize';token.setAttribute('aria-label','Hub access token');token.title='Stored only in this browser session';action.textContent='Generate guarded plan →';document.querySelector('#plan-view').textContent='Your validated plan, search configurations, and approval controls will appear here.';document.querySelector('header>.status').id='top-node-status'}
-function updateReadiness(){const online=nodes.filter(n=>n.online&&!n.telemetry?.paused),box=document.querySelector('#readiness'),title=document.querySelector('#readiness-title'),copy=document.querySelector('#readiness-copy'),top=document.querySelector('#top-node-status');if(!box)return;if(online.length){box.classList.add('ready');box.querySelector('.readiness-icon').textContent='✓';title.textContent=`${online.length} compute node${online.length===1?'':'s'} ready`;copy.textContent='You can generate a plan and start a distributed sweep.';top.textContent=`${online.length} node${online.length===1?'':'s'} online`;top.className='status completed'}else{box.classList.remove('ready');box.querySelector('.readiness-icon').textContent='!';title.textContent='No compute nodes online';copy.textContent='Start a node daemon on a laptop before starting the sweep. You can still review a plan now.';top.textContent='0 nodes online';top.className='status awaiting-approval'}}
-function addCorePages(){const content=document.querySelector('.content');content.insertAdjacentHTML('beforeend',`<section class="panel" id="my-computers-page"><div class="eyebrow">Owner controls</div><h2>My computers</h2><p class="muted">Live load, execution limits, recent jobs, and audit history for every registered computer.</p><div id="my-computers"></div></section><section class="panel" id="reports-page"><div class="eyebrow">Experiment history</div><h2>Reports</h2><div id="reports-list"></div></section>`)}
-async function saveNodeLimits(id){const card=document.querySelector(`[data-node-limits="${CSS.escape(id)}"]`),token=prompt('Owner token to update this computer');if(!token)return;const limits={};for(const key of ['max_cpus','max_mem_gb','max_job_seconds','max_jobs_per_day']){const value=card.querySelector(`[name="${key}"]`).value;if(value)limits[key]=Number(value)}try{await json(`/nodes/${encodeURIComponent(id)}/control`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action:'update-limits',token,limits})});await refreshBase()}catch(e){alert(e.message)}}
-function renderCorePages(){const computers=document.querySelector('#my-computers'),reports=document.querySelector('#reports-list');if(!computers||!reports)return;computers.innerHTML=nodes.length?nodes.map(n=>{const t=n.telemetry||{},g=n.grant||{},recent=runs.filter(r=>r.node_id===n.node_id).slice(0,3),events=auditEntries.filter(e=>e.node_id===n.node_id).slice(-3);return`<article class="node" data-node-limits="${esc(n.node_id)}"><div>${badge(n.online?'online':'offline')}</div><h3>${esc(n.name)}</h3><p class="muted">${Number(t.cpu_percent||0).toFixed(0)}% CPU · ${Number(t.ram_free_gb||0).toFixed(1)} GB free · ${recent.length} recent jobs</p><div><input name="max_cpus" type="number" min=".1" step=".1" value="${esc(g.max_cpus||'')}" placeholder="Max CPU"><input name="max_mem_gb" type="number" min=".1" step=".1" value="${esc(g.max_mem_gb||'')}" placeholder="Max GB"><input name="max_job_seconds" type="number" min="1" value="${esc(g.max_job_seconds||'')}" placeholder="Max seconds"><input name="max_jobs_per_day" type="number" min="1" value="${esc(g.max_jobs_per_day||'')}" placeholder="Jobs/day"></div><button onclick="saveNodeLimits('${esc(n.node_id)}')">Save limits</button><div class="reason">${events.map(e=>`${esc(e.action)} #${esc(e.seq)}`).join(' · ')||'No audit events yet'} · audit chain ${auditState.ok?'verified':'needs attention'}</div></article>`}).join(''):'<div class="empty">No computers registered.</div>';const completed=plans.filter(p=>p.report);reports.innerHTML=completed.length?completed.map(p=>`<article class="node"><div>${badge(p.status)}</div><h3>${esc(workloadName(p.job_name))}</h3><p>${esc(p.goal)}</p><div class="report">${esc(p.report)}</div><code>${esc(p.thread_id)}</code></article>`).join(''):'<div class="empty">Completed experiment reports will appear here.</div>'}
-async function init(){enhanceShell();addCorePages();friendlyStaticCopy();document.querySelector('#hub-token').value=sessionStorage.getItem('mesh-token')||'';try{const jobs=await json('/plan-jobs');document.querySelector('#plan-job').innerHTML=jobs.map(j=>`<option value="${esc(j)}">${esc(j)}</option>`).join('');friendlyJobNames()}catch{}await refreshBase();updateFriendlyReadiness()}setInterval(refreshBase,3000);setInterval(updateFriendlyReadiness,1000);setInterval(async()=>{if(current)try{for(const e of await json(`/sweeps/${encodeURIComponent(current.sweep_id)}/events?after=${lastSeq}`))ingest(e,true)}catch{}},5000);init();
+const SERIES=['--s1','--s2','--s3','--s4','--s5','--s6'].map(v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim());
+let sweeps=[],nodes=[],plans=[],runs=[],approvals=[],auditEntries=[],auditState={},activePlan=null,current=null;
+let events=new Map(),stream=null,lastSeq=0,startingNew=false,projectType='ml',projectChosen=false;
+
+const LABELS={'awaiting-approval':'Ready to review','input-required':'Needs approval',working:'Running',running:'Running',
+completed:'Finished',failed:'Failed',rejected:'Blocked',partial:'Partly finished',online:'Connected',offline:'Offline',
+assigned:'Starting',submitted:'Starting',timeout:'Timed out',reproduced:'Verified',mismatch:'Different result',
+'rerun-failed':'Check failed',unverified:'Not verified',paused:'Paused',queued:'Waiting',planned:'Planning',
+unscheduled:'No computer fits',pending:'Waiting'};
+const TONE={completed:'ok',reproduced:'ok',online:'ok',working:'run',running:'run',assigned:'run',submitted:'run',
+'awaiting-approval':'wait','input-required':'wait',queued:'wait',paused:'wait',pending:'wait',partial:'wait',planned:'wait',
+failed:'bad',rejected:'bad',timeout:'bad',mismatch:'bad','rerun-failed':'bad',unscheduled:'bad'};
+const ACTIVE=['assigned','submitted','working','input-required'];
+const badge=s=>`<span class="status ${TONE[s]||''}">${esc(LABELS[s]||String(s??'').replaceAll('-',' '))}</span>`;
+const fmt=v=>{const n=Number(v);return Number.isFinite(n)?(Math.abs(n)>=1000||Number.isInteger(n)?String(n):n.toPrecision(4).replace(/\.?0+$/,'')):esc(v)};
+const clock=t=>t?new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}):'';
+const since=t=>{const s=Math.max(0,Math.round(Date.now()/1000-t));return s<60?`${s}s`:`${Math.floor(s/60)}m ${s%60}s`};
+
+async function json(url,options){const r=await fetch(url,options);const body=await r.json().catch(()=>({}));
+  if(!r.ok){const d=body.detail;const e=new Error(d?.message||(typeof d==='string'?d:r.statusText));e.code=d?.code;throw e}return body}
+function token(){const t=$('#hub-token').value.trim();if(t)sessionStorage.setItem('mesh-token',t);return t}
+function writeOptions(body){const t=token();return{method:'POST',headers:{'content-type':'application/json',
+  ...(t?{authorization:`Bearer ${t}`}:{})},body:JSON.stringify(body??{})}}
+
+/* ---------- navigation ---------- */
+function show(view){view=view||'experiments';
+  document.querySelectorAll('[data-view]').forEach(v=>v.hidden=v.dataset.view!==view);
+  document.querySelectorAll('[data-nav]').forEach(a=>a.classList.toggle('active',a.dataset.nav===view))}
+function route(){const h=location.hash.slice(1);
+  if(h.startsWith('plan=')){openPlan(decodeURIComponent(h.slice(5)));show('experiments')}else show(h)}
+window.addEventListener('hashchange',route);
+
+/* ---------- plans ---------- */
+function setProject(type,chosen=true){projectType=type;projectChosen=projectChosen||chosen;
+  document.querySelectorAll('[data-project]').forEach(b=>b.classList.toggle('on',b.dataset.project===type));
+  $('#github-fields').hidden=type!=='coding'}
+async function createPlan(){const goal=$('#plan-goal').value.trim(),job_name=$('#plan-job').value;
+  if(!goal){$('#plan-goal').focus();return alert('Describe the goal of the experiment first.')}
+  const body={goal,job_name,project_type:projectChosen?projectType:'auto'};
+  if(projectType==='coding')body.github={repo:$('#gh-repo').value.trim(),collaborators:$('#gh-users').value};
+  const btn=$('[data-action="create-plan"]');btn.disabled=true;
+  $('#plan-view').innerHTML='<span class="hint">Gemini is proposing settings; the code then checks them against the job…</span>';
+  try{activePlan=await json('/plans',writeOptions(body));startingNew=false;renderPlan()}
+  catch(e){if(e.code==='github-required'){setProject('coding',false);$('#gh-repo').focus()}
+    $('#plan-view').innerHTML=`<div class="error">${esc(e.message)}</div>`}
+  finally{btn.disabled=false}}
+async function openPlan(id){try{activePlan=await json(`/plans/${encodeURIComponent(id)}`);startingNew=false;renderPlan();
+  $('#plan-view').scrollIntoView({behavior:'smooth',block:'center'})}catch(e){}}
+async function decidePlan(approved){if(!activePlan)return;const field=$('#plan-feedback'),feedback=approved?'':field.value.trim();
+  if(!approved&&!feedback){field.focus();return alert('Describe what Gemini should change before requesting a revised plan.')}
+  try{activePlan=await json(`/plans/${encodeURIComponent(activePlan.thread_id)}/decision`,writeOptions({approved,feedback}));renderPlan()}
+  catch(e){alert(e.message)}}
+async function commitReport(id){if(!confirm('Approve this result and commit the report to the GitHub repository?'))return;
+  try{const p=await json(`/plans/${encodeURIComponent(id)}/github-commit`,writeOptions());if(activePlan?.thread_id===id)activePlan=p;
+    await refresh();renderPlan()}catch(e){alert(e.message)}}
+function githubBlock(p){const g=p.github;if(!g)return'';
+  const users=(g.collaborators||[]).map(u=>`<a href="https://github.com/${esc(u)}" target="_blank" rel="noopener">@${esc(u)}</a>`).join(', ');
+  const commit=g.commit?`<a href="${esc(g.commit.url)}" target="_blank" rel="noopener">Committed ${esc(g.commit.commit_sha.slice(0,7))}</a>`
+    :(p.status==='completed'&&p.report?`<button type="button" data-action="commit" data-id="${esc(p.thread_id)}">Commit report to GitHub</button>`:'');
+  return`<div class="plan-meta" style="margin-top:8px">GitHub <a href="https://github.com/${esc(g.repo)}" target="_blank" rel="noopener">${esc(g.repo)}</a>
+    · ${users} · ${g.verified?'<span class="status ok">IDs checked</span>':'<span class="status wait">IDs not checked</span>'} ${commit}</div>`}
+function renderPlan(){const p=activePlan,el=$('#plan-view');if(!p)return;const plan=p.plan||{},configs=plan.configs||[];
+  const keys=[...new Set(configs.flatMap(c=>Object.keys(c)))];
+  el.innerHTML=`<div class="plan-meta">${badge(p.status)} <strong style="color:var(--text)">${esc(p.goal)}</strong></div>
+  <div class="plan-meta" style="margin-top:4px">${esc(workloadName(p.job_name))} · how success is measured: <code>${esc(plan.objective||'—')}</code>
+   · plan created by: ${esc(plan.source||'—')} · <code>${esc(p.thread_id)}</code></div>
+  ${plan.rationale?`<p style="margin-top:8px">${esc(plan.rationale)}</p>`:''}
+  ${configs.length?`<div class="card" style="margin-top:10px;overflow:auto"><table><thead><tr><th>#</th>${keys.map(k=>`<th>${esc(k)}</th>`).join('')}</tr></thead>
+    <tbody>${configs.map((c,i)=>`<tr><td>${i+1}</td>${keys.map(k=>`<td>${k in c?fmt(c[k]):'<span class="sub">default</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}
+  ${(p.plan_problems||[]).length?`<p class="hint" style="margin-top:6px">The checker corrected: ${esc(p.plan_problems.join('; '))}</p>`:''}
+  ${githubBlock(p)}
+  ${p.status==='awaiting-approval'?`<div class="plan-actions"><button class="primary" type="button" data-action="approve">Approve and run</button>
+    <input id="plan-feedback" placeholder="Describe what Gemini should change"><button type="button" data-action="revise">Request changes</button></div>`:''}
+  ${p.status==='running'?'<p class="hint" style="margin-top:8px">Running. Live progress is shown below.</p>':''}
+  ${p.report?`<h3 style="margin-top:12px">Report</h3><div class="report">${esc(p.report)}</div>`:''}
+  ${p.error?`<div class="error">${esc(p.error)}</div>`:''}`;updateSteps()}
+function newExperiment(){startingNew=true;activePlan=null;current=null;events.clear();lastSeq=0;if(stream){stream.close();stream=null}
+  $('#plan-goal').value='';$('#plan-view').innerHTML='<span class="hint">The suggested settings will appear here. Review them before starting.</span>';
+  $('#dashboard').hidden=true;$('#empty').hidden=false;
+  $('#empty').textContent='Choose a goal above to create your next experiment. Past experiments remain available on the left.';
+  renderSweepList();location.hash='experiments';$('#launcher').scrollIntoView({behavior:'smooth'});$('#plan-goal').focus()}
+
+/* ---------- names ---------- */
+function workloadName(n){return n==='fashion_mnist'?'Fashion-MNIST training':n==='smoke'?'Quick system test':(n||'Experiment')}
+function friendlyRunName(job){const p=job.params||{};let s;
+  if(p.hidden!==undefined)s=`Hidden layer: ${p.hidden}`;else if(p.lr!==undefined)s=`Learning rate: ${p.lr}`;
+  else if(p.batch_size!==undefined)s=`Batch size: ${p.batch_size}`;
+  else{const n=String(job.job_id||'').match(/-(\d+)(?:-|$)/)?.[1];s=n?`Configuration ${Number(n)}`:'Experiment run'}
+  return /-v\d+$/.test(String(job.job_id||''))?`Verification · ${s}`:s}
+function planForSweep(s){return plans.find(p=>p.outcome?.sweep_id===s.sweep_id)}
+function nodeName(id){return nodes.find(n=>n.node_id===id)?.name||id||'—'}
+
+/* ---------- data ---------- */
+async function refresh(){try{
+  const [s,n,a,p,r,au,av]=await Promise.all(['/sweeps','/nodes','/approvals','/plans','/runs','/audit','/audit/verify'].map(u=>json(u)));
+  sweeps=s;nodes=n;approvals=a;plans=p;runs=r;auditEntries=au;auditState=av;
+  $('#connection').textContent=stream?'Live':'Hub connected';$('#conn-dot').className='dot on';
+  if(activePlan){const fresh=plans.find(x=>x.thread_id===activePlan.thread_id);
+    if(fresh&&JSON.stringify(fresh)!==JSON.stringify(activePlan)&&!typing('#plan-view')){activePlan=fresh;renderPlan()}}
+  else if(plans.length&&!startingNew){activePlan=plans[0];renderPlan()}
+  if(!current&&sweeps.length&&!startingNew){const live=sweeps.find(x=>x.status==='running')||sweeps[0];await selectSweep(live.sweep_id)}
+  else if(current){const fresh=sweeps.find(x=>x.sweep_id===current.sweep_id);if(fresh)current={...current,...fresh}}
+  renderAll()}catch(e){$('#connection').textContent='Hub unavailable';$('#conn-dot').className='dot bad'}}
+async function selectSweep(id){if(stream)stream.close();stream=null;startingNew=false;
+  current=await json(`/sweeps/${encodeURIComponent(id)}`);events.clear();lastSeq=0;
+  for(const e of await json(`/sweeps/${encodeURIComponent(id)}/events`))ingest(e,false);
+  const p=planForSweep(current);if(p){activePlan=p;renderPlan()}
+  connectStream();renderAll();show('experiments')}
+function connectStream(){if(!current)return;
+  stream=new EventSource(`/sweeps/${encodeURIComponent(current.sweep_id)}/stream?after=${lastSeq}`);
+  stream.addEventListener('sweep',e=>ingest(JSON.parse(e.data),true));
+  stream.onopen=()=>{$('#connection').textContent='Live';$('#conn-dot').className='dot on'};
+  stream.onerror=()=>{$('#connection').textContent='Reconnecting…'}}
+function ingest(e,draw){if(e.seq!=null){if(events.has(String(e.seq)))return;events.set(String(e.seq),e);lastSeq=Math.max(lastSeq,Number(e.seq))}
+  else events.set(`${e.type}-${events.size}`,e);
+  if(e.type==='sweep-complete'&&current)current.status=e.status;if(draw)renderSweep()}
+function jobsState(){const jobs={};
+  for(const a of current?.assignments||[])jobs[a.job_id]={...a,status:a.node_id?'assigned':'unscheduled',metrics:[]};
+  for(const e of events.values()){const id=e.job_id;if(!id)continue;
+    const j=jobs[id]||(jobs[id]={job_id:id,node_id:e.node_id,node_name:e.node_name,params:{},reason:'',metrics:[],status:'queued'});
+    if(e.type==='assignment'){Object.assign(j,{params:e.params||j.params,reason:e.reason||j.reason,node_id:e.node_id||j.node_id,
+      node_name:e.node_name||j.node_name});if(!ACTIVE.includes(j.status))j.status='assigned';j.started=j.started||e.created_at}
+    if(e.type==='status'){j.status=e.state;j.statusText=e.text;j.started=j.started||e.created_at}
+    if(e.type==='metric'){j.metrics.push(e.metric);j.status='working'}
+    if(e.type==='result'){j.run=e.run;j.status=e.run.status;j.ended=e.created_at}}
+  for(const run of current?.runs||[]){const j=jobs[run.job_id]||(jobs[run.job_id]={job_id:run.job_id,node_id:run.node_id,params:{},metrics:[]});
+    j.run=run;j.status=run.status;if(run.metrics?.length)j.metrics=run.metrics}
+  for(const j of Object.values(jobs)){j.node_name=j.node_name||nodeName(j.node_id);
+    j.guardian=(j.run?.verification_notes||[]).map(n=>`${n.stage}: ${n.verdict}`).join(' · ')}
+  return jobs}
+function progress(j){const step=j.metrics?.at(-1)?.step,total=Number(j.params?.epochs);
+  if(step==null)return ACTIVE.includes(j.status)?'<span class="sub">starting…</span>':'—';
+  const pct=total?Math.min(100,(Number(step)/total)*100):null;
+  return`<div>step ${esc(step)}${total?` of ${total}`:''}</div>${pct!=null?`<div class="meter"><i style="width:${pct}%"></i></div>`:''}`}
+function latest(j){const m=j.metrics?.at(-1)?.metrics;return m?Object.entries(m).map(([k,v])=>`${esc(k)} ${fmt(v)}`).join(' · '):'—'}
+
+/* ---------- rendering ---------- */
+const typing=sel=>!!document.activeElement?.closest(sel)&&document.activeElement.matches('input,textarea,select');
+function renderAll(){renderSweepList();renderSweep();if(!typing('#my-computers'))renderComputers();if(!typing('#approvals'))renderApprovals();
+  renderReports();updateReadiness();updateSteps()}
+function renderSweepList(){$('#sweep-list').innerHTML=sweeps.length?sweeps.slice(0,30).map(s=>{const p=planForSweep(s);
+  return`<button class="sweep-item ${current?.sweep_id===s.sweep_id?'active':''}" data-sweep="${esc(s.sweep_id)}" title="${esc(s.sweep_id)}">
+   <strong>${esc(p?.goal||`Sweep ${s.sweep_id.slice(0,8)}`)}</strong><span>${badge(s.status)} ${s.assignments?.length||0} jobs</span></button>`}).join('')
+  :'<div class="hint" style="padding:0 10px">No experiments yet</div>'}
+function renderSweep(){if(!current)return;$('#empty').hidden=true;$('#dashboard').hidden=false;
+  const p=planForSweep(current);$('#sweep-title').textContent=p?.goal||`Sweep ${current.sweep_id.slice(0,8)}`;
+  $('#sweep-sub').textContent=`${p?workloadName(p.job_name)+' · ':'Started from the command line · '}${current.sweep_id}`;
+  const st=$('#sweep-status');st.className=`status ${TONE[current.status]||''}`;st.textContent=LABELS[current.status]||current.status;
+  const jobs=jobsState(),list=Object.values(jobs);
+  $('#k-total').textContent=list.length;$('#k-completed').textContent=list.filter(j=>j.status==='completed').length;
+  $('#k-active').textContent=list.filter(j=>ACTIVE.includes(j.status)||j.status==='queued').length;
+  $('#k-failed').textContent=list.filter(j=>['failed','rejected','timeout','unscheduled'].includes(j.status)).length;
+  renderMachines(list);renderChart(list);renderActivity(jobs);
+  $('#jobs').innerHTML=list.map(j=>`<tr><td><strong>${esc(friendlyRunName(j))}</strong><div class="sub"><code>${esc(j.job_id)}</code></div></td>
+   <td><strong>${esc(j.node_name)}</strong><div class="sub clamp" title="${esc(j.reason||'')}">${esc(j.reason||'')}</div></td><td>${badge(j.status)}
+   ${j.statusText&&!['completed','working'].includes(j.status)?`<div class="sub">${esc(j.statusText)}</div>`:''}</td>
+   <td>${progress(j)}</td><td>${latest(j)}</td><td>${esc(j.guardian||'—')}${j.run?.reason&&j.status!=='completed'?`<div class="sub">${esc(j.run.reason)}</div>`:''}</td></tr>`).join('')}
+function renderMachines(list){const used=new Set(list.map(j=>j.node_id).filter(Boolean));
+  const ids=[...new Set([...nodes.filter(n=>n.online).map(n=>n.node_id),...used])],hidden=nodes.filter(n=>!n.online&&!used.has(n.node_id)).length;
+  $('#nodes').innerHTML=(ids.length?ids.map(id=>{const n=nodes.find(x=>x.node_id===id)||{name:nodeName(id)},t=n.telemetry||{},c=n.capabilities||{};
+   const mine=list.filter(j=>j.node_id===id&&ACTIVE.includes(j.status)),done=list.filter(j=>j.node_id===id&&!ACTIVE.includes(j.status)&&j.status!=='queued');
+   const state=t.paused?'paused':n.online===false?'offline':mine.length?'working':'online';
+   return`<div class="machine"><div><div class="row"><strong>${esc(n.name)}</strong>${badge(state)}</div>
+     <div class="hw">${esc(c.accelerator||'cpu')} · ${esc(c.cpu_count??'?')} cores · ${fmt(Number(t.cpu_percent||0).toFixed(0))}% CPU busy</div>
+     <div class="meter cpu"><i style="width:${Math.min(100,Number(t.cpu_percent||0))}%"></i></div></div>
+     <div>${mine.length?mine.map(j=>`<div class="task"><div><strong>${esc(friendlyRunName(j))}</strong>
+       <div class="sub">${badge(j.status)} ${j.started?`for ${since(j.started)}`:''} · ${latest(j)}</div></div><div style="min-width:120px">${progress(j)}</div></div>`).join('')
+     :`<div class="idle">${t.paused?'Paused by its owner: gets no work.':n.online===false?'Offline.':'Idle in this experiment.'}
+       ${done.length?` Finished ${done.length} job${done.length>1?'s':''} here.`:''}</div>`}</div></div>`}).join('')
+   :'<div class="empty">No computers connected. See Connect to add one.</div>')
+   +(hidden?`<div class="machine hint" style="display:block">${hidden} offline computer${hidden>1?'s':''} not shown.</div>`:'')}
+function renderChart(list){const svg=$('#chart');let metric='';
+  const series=list.map((j,i)=>{const pts=(j.metrics||[]).map(m=>{const ent=Object.entries(m.metrics||{});
+    const pair=ent.find(([k])=>k.toLowerCase().includes('loss'))||ent[0];if(pair)metric=metric||pair[0];
+    return pair&&Number.isFinite(Number(pair[1]))?[Number(m.step),Number(pair[1])]:null}).filter(Boolean);
+    return{label:friendlyRunName(j),node:j.node_name,pts,color:SERIES[i%SERIES.length]}}).filter(s=>s.pts.length);
+  $('#chart-metric').textContent=metric?`${metric} by step`:'';
+  if(!series.length){svg.innerHTML='<text x="380" y="125" text-anchor="middle">Waiting for the first results…</text>';$('#legend').innerHTML='';return}
+  const all=series.flatMap(s=>s.pts),xmax=Math.max(1,...all.map(p=>p[0])),ymin=Math.min(...all.map(p=>p[1])),ymax=Math.max(...all.map(p=>p[1]));
+  const range=Math.max(ymax-ymin,1e-6),X=x=>56+(x/xmax)*690,Y=y=>210-((y-ymin)/range)*190;let out='';
+  for(let i=0;i<5;i++){const y=20+i*47.5;out+=`<line class="grid" x1="56" y1="${y}" x2="746" y2="${y}"/><text x="50" y="${y+4}" text-anchor="end">${fmt((ymax-i*range/4).toPrecision(3))}</text>`}
+  out+=`<text x="746" y="232" text-anchor="end">step ${xmax}</text>`;
+  for(const s of series)out+=`<path d="${s.pts.map((p,i)=>`${i?'L':'M'}${X(p[0]).toFixed(1)},${Y(p[1]).toFixed(1)}`).join(' ')}" fill="none" stroke="${s.color}" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`;
+  svg.innerHTML=out;$('#legend').innerHTML=series.map(s=>`<span><i style="background:${s.color}"></i>${esc(s.label)} · ${esc(s.node)}</span>`).join('')}
+function renderActivity(jobs){const seen={},items=[];
+  for(const e of events.values()){const j=jobs[e.job_id]||{},who=esc(friendlyRunName(j.params?j:{params:e.params,job_id:e.job_id})),on=esc(e.node_name||j.node_name||'');let txt='',cls='';
+    if(e.type==='sweep-start')txt=`Experiment started with ${(current.assignments||[]).length} jobs`;
+    else if(e.type==='assignment')txt=e.node_id?`${who} sent to <strong>${on}</strong>${(e.reason||'').match(/score=([\d.]+)/)?` (fit ${e.reason.match(/score=([\d.]+)/)[1]})`:''}`:`${who}: no computer fits (${esc(e.reason||'')})`;
+    else if(e.type==='status'){if(seen[e.job_id]===e.state)continue;seen[e.job_id]=e.state;
+      txt=`${who} on ${on||esc(j.node_name)}: ${esc(LABELS[e.state]||e.state)}${e.text&&e.state!=='working'?` · ${esc(e.text)}`:''}`;if(['failed','rejected'].includes(e.state))cls='k-bad'}
+    else if(e.type==='result'){const r=e.run||{};txt=`${who} ${esc(LABELS[r.status]||r.status)} on ${esc(nodeName(r.node_id))}${r.reason&&r.status!=='completed'?`: ${esc(r.reason)}`:''}`;
+      if(r.status!=='completed')cls='k-bad'}
+    else if(e.type==='correction'){txt=`Self-correction (${esc(e.kind||'downsize')}): ${esc(e.reason)}`;cls='k-correction'}
+    else if(e.type==='verification'){txt=`Cross-computer check ${esc(LABELS[e.verdict]||e.verdict)}: ${esc(e.reason)}`;cls=e.verdict==='reproduced'?'k-verification':'k-bad'}
+    else if(e.type==='sweep-complete')txt=`Experiment ${esc(LABELS[e.status]||e.status)}`;
+    if(txt)items.push(`<li><time>${clock(e.created_at)}</time><span class="${cls}">${txt}</span></li>`)}
+  $('#activity').innerHTML=items.length?items.reverse().slice(0,60).join(''):'<li><time></time><span class="hint">No activity yet.</span></li>'}
+function renderComputers(){$('#my-computers').innerHTML=nodes.length?nodes.map(n=>{const t=n.telemetry||{},g=n.grant||{},c=n.capabilities||{};
+  const recent=runs.filter(r=>r.node_id===n.node_id).slice(0,3),ev=auditEntries.filter(e=>e.node_id===n.node_id).slice(-3);
+  const cpu=Number(t.cpu_percent||0),ramFree=Number(t.ram_free_gb||0),ramTot=Number(c.ram_gb||0);
+  return`<div class="card" data-node-limits="${esc(n.node_id)}"><div class="card-head"><div><h2>${esc(n.name)}</h2>
+   <p>${esc(c.accelerator||'cpu')} · ${esc(c.cpu_count??'?')} cores${ramTot?` · ${fmt(ramTot)} GB`:''}</p></div>${badge(t.paused?'paused':n.online?'online':'offline')}</div>
+   <div class="card-body"><div class="loads"><div>CPU ${cpu.toFixed(0)}%<div class="meter cpu"><i style="width:${Math.min(cpu,100)}%"></i></div></div>
+   <div>${ramFree.toFixed(1)} GB free${ramTot?` of ${fmt(ramTot)}`:''}<div class="meter"><i style="width:${ramTot?Math.min(100,100-ramFree/ramTot*100):0}%"></i></div></div></div>
+   <p class="hint" style="margin-top:8px">${t.running_jobs?`Running ${t.running_jobs} job${t.running_jobs>1?'s':''} now`:'No job running'}${t.owner_active?' · owner is using it':''}
+    · last jobs: ${recent.map(r=>`${esc(r.job_id)} (${esc(LABELS[r.status]||r.status)})`).join(', ')||'none'}</p>
+   <div class="limits"><input name="max_cpus" type="number" min=".1" step=".1" value="${esc(g.max_cpus??'')}" placeholder="Max CPUs" aria-label="Max CPUs">
+    <input name="max_mem_gb" type="number" min=".1" step=".1" value="${esc(g.max_mem_gb??'')}" placeholder="Max GB" aria-label="Max memory GB">
+    <input name="max_job_seconds" type="number" min="1" value="${esc(g.max_job_seconds??'')}" placeholder="Max seconds per job" aria-label="Max seconds per job">
+    <input name="max_jobs_per_day" type="number" min="1" value="${esc(g.max_jobs_per_day??'')}" placeholder="Jobs per day" aria-label="Jobs per day"></div>
+   <div class="row between" style="margin-top:10px"><button type="button" data-action="save-limits" data-id="${esc(n.node_id)}">Save limits</button>
+    <button type="button" class="${t.paused?'':'danger'}" data-action="${t.paused?'resume':'pause'}" data-id="${esc(n.node_id)}">${t.paused?'Resume':'Pause (kill switch)'}</button></div>
+   <p class="hint" style="margin-top:8px">Audit: ${ev.map(e=>`${esc(e.action)} #${esc(e.seq)}`).join(' · ')||'no events yet'} · chain ${auditState.ok?'verified':'needs attention'}</p></div></div>`}).join('')
+  :'<div class="card empty">No computers connected. See Connect to add one.</div>'}
+function renderApprovals(){const pending=approvals.filter(a=>a.status==='pending'),cnt=$('#approval-count');cnt.hidden=!pending.length;cnt.textContent=pending.length;
+  $('#approvals').innerHTML=pending.length?pending.map(a=>`<div class="card" data-id="${esc(a.approval_id)}"><div class="card-head"><div><h2>${esc(a.job_id)}</h2>
+   <p>on ${esc(a.node_name)} · ${esc(a.image)}</p></div>${badge('input-required')}</div><div class="card-body">
+   <p>Asks for ${esc(a.cpus)} CPU · ${esc(a.mem_gb)} GB · ${esc(a.timeout_s)} s. Lower the limits below to approve with less.</p>
+   <div class="limits"><input name="cpus" type="number" min=".1" step=".1" placeholder="CPUs" aria-label="CPUs"><input name="mem_gb" type="number" min=".1" step=".1" placeholder="GB" aria-label="Memory GB">
+   <input name="timeout_s" type="number" min="1" placeholder="Seconds" aria-label="Seconds"></div>
+   <div class="row" style="margin-top:10px"><button class="primary" type="button" data-action="approve-job" data-id="${esc(a.approval_id)}">Approve</button>
+   <button class="danger" type="button" data-action="deny-job" data-id="${esc(a.approval_id)}">Deny</button></div></div></div>`).join('')
+  :'<div class="card empty">No jobs waiting for approval.</div>'}
+function renderReports(){const done=plans.filter(p=>p.report||p.status==='failed');
+  $('#reports-list').innerHTML=done.length?done.map(p=>`<div class="card"><div class="card-head"><div><h2>${esc(p.goal)}</h2>
+   <p>${esc(workloadName(p.job_name))} · <code>${esc(p.thread_id)}</code> · ${esc(clock(p.updated_at))}</p></div>${badge(p.status)}</div>
+   <div class="card-body">${p.report?`<div class="report" style="margin-top:0">${esc(p.report)}</div>`:''}${p.error?`<div class="error">${esc(p.error)}</div>`:''}
+   ${githubBlock(p)}<div style="margin-top:8px"><button class="link" type="button" data-action="open-plan" data-id="${esc(p.thread_id)}">Open experiment</button></div></div></div>`).join('')
+  :'<div class="card empty">Completed experiment reports will appear here.</div>'}
+function updateReadiness(){const ready=nodes.filter(n=>n.online&&!n.telemetry?.paused),box=$('#readiness'),top=$('#top-node-status');
+  box.classList.toggle('ready',ready.length>0);
+  $('#readiness-title').textContent=ready.length?`${ready.length} computer${ready.length===1?'':'s'} ready`:'No computers connected';
+  $('#readiness-copy').textContent=ready.length?ready.map(n=>n.name).join(', '):'Start ExperimentMesh on a laptop (see Connect). You can still create and review a plan.';
+  top.className=`status ${ready.length?'ok':'wait'}`;top.textContent=`${ready.length} computer${ready.length===1?'':'s'} online`}
+function updateSteps(){const st=[nodes.some(n=>n.online),!!activePlan&&activePlan.status!=='awaiting-approval'&&activePlan.status!=='planned',current?.status==='completed'];
+  document.querySelectorAll('.step').forEach((el,i)=>el.classList.toggle('done',!!st[i]))}
+
+/* ---------- owner actions ---------- */
+async function nodeControl(id,action,extra){const t=prompt(`Owner token to ${action==='update-limits'?'update':action} this computer`);if(!t)return;
+  try{const d=await json(`/nodes/${encodeURIComponent(id)}/control`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({action,token:t,...extra})});
+    if(action!=='update-limits'&&!d.delivered)alert('The computer is offline, so this was NOT delivered. Run mesh pause on that machine.');await refresh()}
+  catch(e){alert(`Refused: ${e.message}`)}}
+function saveLimits(id){const card=document.querySelector(`[data-node-limits="${CSS.escape(id)}"]`),limits={};
+  for(const k of ['max_cpus','max_mem_gb','max_job_seconds','max_jobs_per_day']){const v=card.querySelector(`[name="${k}"]`).value;if(v)limits[k]=Number(v)}
+  nodeControl(id,'update-limits',{limits})}
+async function decideJob(id,decision){const t=prompt('Owner approval token');if(!t)return;
+  const card=document.querySelector(`[data-id="${CSS.escape(id)}"]`),limits={};
+  for(const k of ['cpus','mem_gb','timeout_s']){const v=card.querySelector(`[name="${k}"]`).value;if(v)limits[k]=Number(v)}
+  try{await json(`/approvals/${encodeURIComponent(id)}/decision`,{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({decision,token:t,limits,reason:decision==='denied'?'Denied by owner':'Approved by owner'})});await refresh()}catch(e){alert(e.message)}}
+
+document.addEventListener('click',e=>{const el=e.target.closest('[data-action],[data-prompt],[data-project],[data-sweep]');if(!el)return;
+  if(el.dataset.prompt){$('#plan-goal').value=el.dataset.prompt;$('#plan-goal').focus();return}
+  if(el.dataset.project)return setProject(el.dataset.project);
+  if(el.dataset.sweep)return selectSweep(el.dataset.sweep);
+  const id=el.dataset.id;({'create-plan':createPlan,'new-experiment':newExperiment,approve:()=>decidePlan(true),revise:()=>decidePlan(false),
+   commit:()=>commitReport(id),'open-plan':()=>{location.hash=`plan=${id}`},'save-limits':()=>saveLimits(id),pause:()=>nodeControl(id,'pause'),
+   resume:()=>nodeControl(id,'resume'),'approve-job':()=>decideJob(id,'approved'),'deny-job':()=>decideJob(id,'denied'),
+   copy:()=>navigator.clipboard?.writeText(el.parentElement.innerText.replace(/\s*Copy$/,''))}[el.dataset.action]||(()=>{}))()});
+
+async function init(){document.querySelectorAll('.hub-url').forEach(s=>s.textContent=location.origin);
+  document.querySelectorAll('[data-cmd]').forEach(c=>c.insertAdjacentHTML('beforeend','<button type="button" data-action="copy">Copy</button>'));
+  $('#hub-token').value=sessionStorage.getItem('mesh-token')||'';
+  try{const jobs=await json('/plan-jobs');$('#plan-job').innerHTML=jobs.map(j=>`<option value="${esc(j)}">${esc(workloadName(j))}</option>`).join('')}catch{}
+  route();await refresh()}
+setInterval(refresh,3000);
+setInterval(()=>{if(current&&Object.values(jobsState()).some(j=>ACTIVE.includes(j.status)))renderMachines(Object.values(jobsState()))},1000);
+setInterval(async()=>{if(current)try{for(const e of await json(`/sweeps/${encodeURIComponent(current.sweep_id)}/events?after=${lastSeq}`))ingest(e,true)}catch{}},5000);
+init();
 </script></body></html>"""

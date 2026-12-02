@@ -61,7 +61,8 @@ The only document kept current every week is the README's Capability-to-Code Map
     - [x] Behaviours: healthy, slow, busy-owner, sleeps-at-40%, crashes, oom-on-big-batch, rogue, offline-then-back.
     - [ ] YAML scenarios that produce pass/fail plus metrics.
   - [x] `mesh doctor`: Docker, hub reachability, grant, clock skew, Ollama, GPU visibility (real local run recorded 2026-12-01).
-- [ ] *(optional)* MCP server so Claude Code / Codex can call `run_sweep`, `status`, `get_report`.
+- [x] MCP server so Claude Code can list computers, propose plans and read status (`cli/mcp_server.py`); no approve tool by design.
+- [x] GitHub link for coding projects: repo + collaborators' GitHub IDs required and checked; report committed after approval (`hub/github.py`).
 
 ---
 
@@ -103,7 +104,7 @@ The only document kept current every week is the README's Capability-to-Code Map
 - [ ] **Human approval**
   - [x] Owner can approve, deny, or reduce resource limits in the token-protected web inbox; execution stays paused meanwhile.
   - [ ] Owner gets a Web Push notification and approves or rejects in the web app on their phone.
-  - [ ] Initiator approves the final result before commit.
+  - [x] Initiator approves the final result before commit (Commit report to GitHub).
   - [x] A rejected approval changes the plan.
 - [ ] **Memory**
   - [x] State survives a hub restart locally (runs, sweeps, approvals, plans and reports in SQLite).
@@ -287,7 +288,7 @@ For **each** attack, record:
 - [ ] Methodology plus **interpretation** (why the numbers look the way they do)
 
 ### D5: Process logs (individual)
-- [ ] `PROCESS_LOG_<person1>.md`, 200–300 words
+- [x] `PROCESS_LOG_SAMARTH.md`, 200–300 words
 - [ ] `PROCESS_LOG_<person2>.md`, 200–300 words
 - [ ] Each one covers:
   - AI tools used;

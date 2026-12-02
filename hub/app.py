@@ -23,6 +23,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from coordinator.scheduler import choose_node
 from coordinator.memory import update_node_performance
 from coordinator.web_planner import WebPlanner
+from hub import github
 from hub.ledger import make_ledger
 from hub.security import AuditLog, CoordinatorAuth, RateLimiter, client_ip
 from hub.web import APP_HTML
@@ -94,10 +95,18 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
     async def create_plan(body: dict, request: Request):
         auth.check(request)
         limiter.hit(request, "plan-create")
+        goal, project_type = str(body.get("goal", "")), str(body.get("project_type", "auto"))
         try:
+            link = github.parse_link(body)
+            coding = project_type == "coding" or (project_type == "auto" and github.looks_like_coding(goal))
+            if coding and not link:
+                raise HTTPException(422, {"code": "github-required", "message":
+                                          "This is a coding project: add the GitHub repository and the GitHub "
+                                          "username of every collaborator."})
+            if link:
+                link = await github.verify_link(link)
             record = await app.state.web_planner.create(
-                str(body.get("goal", "")), str(body.get("job_name", "smoke")),
-                timeout_s=int(body.get("timeout_s", 600)))
+                goal, str(body.get("job_name", "smoke")), timeout_s=int(body.get("timeout_s", 600)), github=link)
         except (ValueError, TypeError) as exc:
             raise HTTPException(422, str(exc)) from exc
         audit.append("plan.create", f"initiator@{client_ip(request)}", thread_id=record["thread_id"],
@@ -122,6 +131,28 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
             raise HTTPException(409, str(exc)) from exc
         audit.append("plan.decide", f"initiator@{client_ip(request)}", thread_id=thread_id,
                      approved=body["approved"], feedback=bool(body.get("feedback")))
+        return record
+
+    @app.post("/plans/{thread_id}/github-commit")
+    async def commit_plan_report(thread_id: str, request: Request):
+        """The initiator approves the final result; only then is the report committed to the project repo."""
+        auth.check(request)
+        limiter.hit(request, "plan-decision", thread_id)
+        record = app.state.web_planner.get(thread_id)
+        if not record:
+            raise HTTPException(404, "unknown planning thread")
+        if not record.get("github"):
+            raise HTTPException(409, "this experiment is not linked to a GitHub repository")
+        if record.get("status") != "completed" or not record.get("report"):
+            raise HTTPException(409, "the experiment has no finished report to commit yet")
+        try:
+            commit = await github.commit_report(record)
+        except RuntimeError as exc:
+            raise HTTPException(502, str(exc)) from exc
+        record = {**record, "github": {**record["github"], "commit": commit}, "updated_at": time.time()}
+        app.state.ledger.upsert_plan(thread_id, record)
+        audit.append("report.commit", f"initiator@{client_ip(request)}", thread_id=thread_id,
+                     repo=record["github"]["repo"], commit_sha=commit["commit_sha"])
         return record
 
     @app.post("/register")

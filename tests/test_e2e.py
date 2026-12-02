@@ -183,7 +183,7 @@ def test_owner_approval_pauses_limits_and_can_deny(hub, tmp_path, monkeypatch):
         daemon_task = asyncio.create_task(daemon.run())
         async with httpx.AsyncClient() as client:
             page = await client.get(hub)
-            assert page.status_code == 200 and "Live metric curves" in page.text
+            assert page.status_code == 200 and "Live results" in page.text
             for _ in range(100):
                 nodes = (await client.get(f"{hub}/nodes")).json()
                 if nodes and nodes[0]["online"]:

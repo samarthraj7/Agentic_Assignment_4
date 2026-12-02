@@ -44,6 +44,6 @@ def test_dashboard_keeps_required_live_controls():
 def test_dashboard_is_responsive_and_accessible():
     assert "@media(max-width:900px)" in APP_HTML
     assert "@media(max-width:560px)" in APP_HTML
-    assert "aria-label','Experiment goal'" in APP_HTML
-    assert "aria-label','Built-in job'" in APP_HTML
-    assert "aria-label','Access key'" in APP_HTML
+    assert 'aria-label="Experiment goal"' in APP_HTML
+    assert 'aria-label="Built-in job"' in APP_HTML
+    assert 'aria-label="Access key"' in APP_HTML

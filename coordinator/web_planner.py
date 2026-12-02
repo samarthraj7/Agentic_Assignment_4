@@ -78,7 +78,7 @@ class WebPlanner:
         return result
 
     async def create(self, goal: str, job_name: str, image: str | None = None,
-                     timeout_s: int = 600) -> dict:
+                     timeout_s: int = 600, github: dict | None = None) -> dict:
         if not goal.strip() or len(goal) > 2000:
             raise ValueError("goal must be between 1 and 2000 characters")
         if timeout_s < 1 or timeout_s > 3600:
@@ -98,7 +98,8 @@ class WebPlanner:
                                               "nodes_summary": nodes_summary, "warm_start": warm_start})
         now = time.time()
         record = self._view(thread_id, {"goal": goal.strip(), "job_name": job_name, "image": selected_image,
-                                        "warm_start": warm_start, "created_at": now, "updated_at": now}, state)
+                                        "warm_start": warm_start, "created_at": now, "updated_at": now,
+                                        "project_type": "coding" if github else "ml", "github": github}, state)
         if llm and llm.usage:
             record["llm"] = {"model": llm.model, "calls": len(llm.usage),
                              "provider": llm.usage[-1].provider, "location": llm.usage[-1].location,
