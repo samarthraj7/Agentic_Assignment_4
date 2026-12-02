@@ -21,7 +21,8 @@ def test_dashboard_has_guided_demo_flow_and_readiness_state():
         "Hidden layer:",
         "Verification ·",
         "Describe what Gemini should change",
-        "Request revised plan",
+        "Request changes",
+        "plan-actions",
     )
     assert all(text in APP_HTML for text in expected)
 
