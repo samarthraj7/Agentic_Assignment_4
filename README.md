@@ -33,6 +33,8 @@ The web app now has a live sweep view backed by persisted structured events and 
 scheduler reasoning, node telemetry, live metric curves, corrections, approvals, and Guardian pre/post verdicts.
 Mesh Chat accepts a goal, calls the guarded LangGraph/Gemini Planner, displays its validated grid, supports approval or
 reject-with-feedback, runs approved sweeps in the background, and persists the final report in SQLite or Firestore.
+The dashboard adds a guided three-step launcher, quick demo prompts, live node-readiness status, responsive layouts,
+and clear plan, approval, Guardian, verification, and report states.
 
 Next up: versioned dataset staging between nodes, followed by Web Push and QR-based device pairing.
 The hub is live on Cloud Run with Firestore, and a pending approval has survived a real revision replacement.

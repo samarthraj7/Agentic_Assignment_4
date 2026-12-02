@@ -122,7 +122,7 @@ The only document kept current every week is the README's Capability-to-Code Map
 - [x] No in-process-only state used as the system of record on Cloud Run (live tunnels/tasks are transient)
 - [x] Single hub instance on Cloud Run (`max-instances=1`), enforced and documented
 - [x] `deploy/cloudrun.sh` and `deploy/cloudbuild.yaml` added with non-mutating preflight
-- [x] Docker installed locally; `pytest` passes **with** the Docker tests (93 passed on 2026-12-02)
+- [x] Docker installed locally; `pytest` passes **with** the Docker tests (96 passed on 2026-12-02)
 - [x] `docker compose -f deploy/docker-compose.yml up` tested; hub and `/plan-jobs` responded on 2026-12-01
 - [x] `experimentmesh/torch-cpu:0.1` image built; Fashion-MNIST passed the sandbox and Guardian checks (`evals/results/fashion_mnist_smoke.json`)
 
@@ -213,7 +213,7 @@ For **each** attack, record:
 - [x] Input validation: `JobManifest` (path traversal, entrypoint, size cap); malformed metric lines ignored
 - [x] Permission scoping: owner `Grant` checked on the node (image, time, CPU, memory, quota, hours, expiry)
 - [x] Sandbox: Docker with network off, read-only code, unprivileged `nobody` user, capabilities dropped, process/memory/CPU limits, timeout; refuses to run without Docker
-- [x] Sandbox tests actually executed with Docker (93-test suite passed on 2026-12-02)
+- [x] Sandbox tests actually executed with Docker (96-test suite passed on 2026-12-02)
 - [x] Authentication and integrity: key-derived node ID; signed registration and reports with replay protection; tunnel challenge-response
 - [x] **Output filtering**: local secret scan, log redaction, artifact size cap, symlink rejection, and metadata-only artifact reporting
 - [ ] **Rate limiting**: per-sender job submissions at the hub; GPU-hour budget per sweep *(planned: wk 4)*
