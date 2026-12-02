@@ -1,0 +1,22 @@
+{
+  "assertions": {
+    "approval_resumed_to_terminal_state": true,
+    "pending_approval_restored": true,
+    "revision_replaced": true,
+    "secret_not_recorded": true
+  },
+  "before_status": "awaiting-approval",
+  "final_status": "completed",
+  "generated_at": "2026-12-02T16:36:07.940164+00:00",
+  "outcome_status": "failed",
+  "plan_source": "fallback",
+  "project": "ancient-booster-494014-a4",
+  "region": "us-west1",
+  "report": "Sweep d2730b61 finished: failed (objective loss:min, plan source: fallback).\nNo result was reproduced on independent hardware; treat the ranking as unverified.",
+  "restored_status": "awaiting-approval",
+  "revision_after": "experimentmesh-hub-00002-5pk",
+  "revision_before": "experimentmesh-hub-00001-6ws",
+  "service": "experimentmesh-hub",
+  "service_url": "https://experimentmesh-hub-lhja6z4s2q-uw.a.run.app",
+  "thread_id": "b5178c6f753c"
+}
