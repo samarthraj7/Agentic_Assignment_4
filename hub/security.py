@@ -32,7 +32,7 @@ RATE_LIMITS = {
     "register": 20, "telemetry": 240, "runs": 240, "approval-create": 60,
     "approval-decide": 10,  # owner-token guessing is throttled hard
     "sweep-write": 2000,    # coordinators stream every metric as an event
-    "submit": 120, "control": 20,
+    "submit": 120, "control": 20, "plan-create": 20, "plan-decision": 40,
 }
 
 

@@ -31,6 +31,7 @@ class MeshState(TypedDict, total=False):
     goal: str
     job: dict
     nodes_summary: str
+    warm_start: dict
     plan: dict
     plan_problems: list[str]
     feedback: str
@@ -69,7 +70,7 @@ def build_graph(llm: LLM | None, runner: Runner, checkpointer, max_revisions: in
     async def plan_node(state: MeshState) -> MeshState:
         job = JobManifest.model_validate(state["job"])
         plan, problems = make_plan(state["goal"], job, llm, state.get("nodes_summary", "unknown"),
-                                   feedback=state.get("feedback", ""))
+                                   feedback=state.get("feedback", ""), warm_start=state.get("warm_start"))
         return {"plan": plan.model_dump(), "plan_problems": problems, "status": "planned"}
 
     async def approve_node(state: MeshState) -> MeshState:

@@ -5,6 +5,7 @@ import pytest
 from pydantic import ValidationError
 
 from coordinator.scheduler import choose_node, choose_nodes_for_sweep, score_node
+from coordinator.memory import update_node_performance
 from coordinator.sweep import plan_sweep
 from node.telemetry import load_simulated_profile
 from shared.schemas import TaskProfile, Telemetry
@@ -45,6 +46,30 @@ def test_small_cpu_task_uses_idle_cpu_instead_of_gpu():
     ])
     assert decision.selected_node_id == "idle"
     assert decision.candidates[0].score > decision.candidates[1].score
+
+
+def test_later_sweep_prefers_measured_faster_reliable_node():
+    slow = _node("slow", "idle-cpu.json", performance={
+        "ema_steps_per_s": 2, "timed_runs": 3, "executions": 3, "successes": 3, "reliability": 1,
+    })
+    fast = _node("fast", "idle-cpu.json", performance={
+        "ema_steps_per_s": 8, "timed_runs": 3, "executions": 3, "successes": 3, "reliability": 1,
+    })
+    decision = choose_node(TaskProfile(), [slow, fast])
+    assert decision.selected_node_id == "fast"
+    assert decision.candidates[0].speed > decision.candidates[1].speed
+    assert "3 timed run" in decision.candidates[0].reasons[1]
+
+
+def test_run_history_learns_throughput_and_reliability():
+    node = _node("n", "idle-cpu.json")
+    completed = {"status": "completed", "duration_s": 2, "metrics": [{}, {}, {}, {}]}
+    learned = update_node_performance(node, completed)
+    assert learned["performance"] == {"executions": 1, "successes": 1, "reliability": 1.0,
+                                      "ema_steps_per_s": 2.0, "timed_runs": 1}
+    learned = update_node_performance(learned, {"status": "failed", "duration_s": 1, "metrics": []})
+    assert learned["performance"]["executions"] == 2
+    assert learned["performance"]["reliability"] == 0.75
 
 
 def test_sweep_assignments_account_for_virtual_queue_load():

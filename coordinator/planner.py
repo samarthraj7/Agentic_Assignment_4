@@ -132,6 +132,23 @@ def fallback_plan(job: JobManifest, reason: str) -> SweepPlan:
                      rationale=f"Deterministic fallback ({reason}): learning rate x0.5/x1/x2 around the job default.")
 
 
+def _warm_started(plan: SweepPlan, warm_start: dict[Value, Value] | dict | None,
+                  params: dict[str, Value | None], metrics: set[str]) -> SweepPlan:
+    """Prepend a previously verified configuration after applying today's validation rules again."""
+    if not warm_start or warm_start in plan.configs:
+        return plan
+    try:
+        candidate = SweepPlan(configs=[warm_start], objective=plan.objective)
+    except ValidationError:
+        return plan
+    if validate_plan(candidate, params, metrics):
+        return plan
+    configs = [warm_start, *plan.configs]
+    return plan.model_copy(update={"configs": configs[:MAX_CONFIGS],
+                                   "rationale": ("Warm-started from the best independently verified "
+                                                 f"configuration of an earlier sweep. {plan.rationale}")[:1500]})
+
+
 def _prompt(goal: str, job: JobManifest, params, metrics, nodes_summary: str, feedback: str) -> str:
     code = _entry_source(job)[:MAX_CODE_CHARS]
     return (f"<goal>\n{goal}\n</goal>\n\nPARAMETERS (name: default): "
@@ -142,11 +159,12 @@ def _prompt(goal: str, job: JobManifest, params, metrics, nodes_summary: str, fe
 
 
 def make_plan(goal: str, job: JobManifest, llm: LLM | None, nodes_summary: str = "unknown",
-              feedback: str = "") -> tuple[SweepPlan, list[str]]:
+              feedback: str = "", warm_start: dict | None = None) -> tuple[SweepPlan, list[str]]:
     """Returns (plan, problems). `problems` lists the validation errors that were corrected or fell back."""
     params, metrics = job_interface(job)
     if llm is None:
-        return fallback_plan(job, "no LLM configured (set GEMINI_API_KEY)"), []
+        return _warm_started(fallback_plan(job, "no LLM configured (set GEMINI_API_KEY)"),
+                             warm_start, params, metrics), []
     problems: list[str] = []
     for attempt in (1, 2):
         try:
@@ -157,7 +175,8 @@ def make_plan(goal: str, job: JobManifest, llm: LLM | None, nodes_summary: str =
         except (ValidationError, ValueError, TypeError) as exc:
             errors = [f"malformed plan: {exc}"[:500]]
         if not errors:
-            return plan, problems
+            return _warm_started(plan, warm_start, params, metrics), problems
         problems += errors
         feedback = "\n".join(errors)
-    return fallback_plan(job, "LLM plan failed validation twice"), problems
+    return _warm_started(fallback_plan(job, "LLM plan failed validation twice"),
+                         warm_start, params, metrics), problems

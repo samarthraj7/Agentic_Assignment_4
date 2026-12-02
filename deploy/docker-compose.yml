@@ -8,6 +8,7 @@ services:
     environment:
       MESH_LEDGER: sqlite
       MESH_DB: /data/mesh.db
+      MESH_GRAPH_DB: /data/coordinator.db
     volumes: ["hub-data:/data"]
     restart: unless-stopped
 volumes:

@@ -2,14 +2,14 @@
 
 Agents that plan ML experiments and **split the work by each machine's hardware and live CPU/GPU load** across
 teammates' laptops and GPU boxes. A **Guardian agent on every device** checks each task before it runs and its
-output after. Users work through our own **web app**: chat, live sweep view, approvals with push notifications,
-and node controls. CSCI 599 Assignment 4 capstone.
+output after. Users work through our own **web app**: Mesh Chat planning, live sweep view, approvals,
+and node controls. CSCI 599 Assignment 4 capstone. Web Push remains future work.
 
 - Full design: [PROPOSAL.md](PROPOSAL.md)
 - Diagrams (use case, flows, build plan): [docs/DIAGRAMS.md](docs/DIAGRAMS.md)
 - Grading checklist: [To_do_to_check.md](To_do_to_check.md)
 
-**Status: week 3 in progress.** One job travels end to end:
+**Status: core demo implemented and Docker-tested.** One job travels end to end:
 1. the CLI sends it over A2A through the hub relay;
 2. the node checks the owner's grant;
 3. the job runs in the Docker sandbox, with metrics streaming back live;
@@ -31,6 +31,8 @@ task to `input-required`, and waits. The hub's web inbox accepts an owner token 
 and timeout limits; only then does the node continue. Approval records survive hub restarts in SQLite or Firestore.
 The web app now has a live sweep view backed by persisted structured events and SSE. It shows job-to-node assignments,
 scheduler reasoning, node telemetry, live metric curves, corrections, approvals, and Guardian pre/post verdicts.
+Mesh Chat accepts a goal, calls the guarded LangGraph/Gemini Planner, displays its validated grid, supports approval or
+reject-with-feedback, runs approved sweeps in the background, and persists the final report in SQLite or Firestore.
 
 Next up: versioned dataset staging between nodes, followed by Web Push and QR-based device pairing.
 Firestore support exists; Cloud Run deployment is not yet verified.
@@ -109,6 +111,9 @@ export GEMINI_API_KEY=...            # from Google AI Studio; without it the Pla
 .venv/bin/python -m cli.mesh plan --thread <id>   # resume a pending approval, e.g. after a restart
 ```
 Set `MESH_HUB_TOKEN` (same value on hub and coordinator) whenever the hub is not on localhost.
+The same workflow is available in **Mesh Chat** at the hub URL. Select a built-in job, enter a goal, review the
+validated plan, then start it or send feedback for a revision. If `MESH_HUB_TOKEN` is configured, enter it in the
+Mesh Chat token field; it is held in browser session storage, not written to the ledger.
 
 ## Require owner approval
 Set these fields in the node's `grant.json`, restart the node, and open the hub URL in a browser:
@@ -164,9 +169,9 @@ Rows marked *planned* are design commitments, not yet implemented.
 |---|---|---|---|---|
 | Advanced Feature 1 | Multi-agent A2A | `node/a2a_server.py` (L27-L91), `node/agent_card.py` (L41-L62), `hub/app.py` (L120-L148), `cli/mesh.py` (L44-L68) | `MeshNodeExecutor`, `build_agent_card`, `relay`, `submit` | A2A v1.0 JSON-RPC via `a2a-sdk` 1.3.1. Agent Card with a hardware-capabilities extension. Streaming task updates. The hub relays raw A2A bytes |
 | Advanced Feature 2 | Multi-step planning + self-correction | `coordinator/sweep.py` (L118-L300), `coordinator/adapt.py`, `coordinator/scheduler.py`, `cli/mesh.py` (`submit` abort hook, L50-L100), `node/a2a_server.py` (`cancel`, L176), `node/executor/sandbox.py` (`_watch_stop`), `tests/test_adapt.py` | `run_sweep`, `DivergenceMonitor`, `lower_lr`, `is_node_lost`, `propose_widening`, `CorrectionEvent` | Rounds of plan → dispatch → monitor → adapt. Four real branches, each tested end to end and shown on the dashboard: **downsize** (Guardian batch limit), **diverged** (loss NaN or >5× initial → A2A cancel kills the container mid-run → retry with half the lr), **reassign** (node lost mid-run → re-run on another eligible node), **widen** (best at the edge of a searched range → extra round one step beyond, `--max-rounds`). **LLM planning:** a LangGraph workflow (plan → approve → run → report) with a Gemini Planner whose plans are schema- and code-checked, revised once with the errors fed back, else replaced by a labelled fallback (`coordinator/graph.py` L68-L140, `coordinator/planner.py` L70-L170) |
-| Advanced Feature 3 | Human-in-the-loop approvals | `hub/app.py`, `hub/web.py`, `hub/ledger.py`, `node/daemon.py`, `node/a2a_server.py` | `create_approval`, `decide_approval`, `NodeDaemon.request_approval` | A signed node request pauses the A2A task in `input-required`; the token-protected web inbox can approve, deny, or reduce limits. Web Push, QR pairing, and LangGraph integration remain planned Plan approval: LangGraph `interrupt()` pauses the workflow (state kept in a SQLite checkpointer, so approval works after a coordinator restart); reject-with-feedback makes the Planner revise; human-edited grids are re-validated (`coordinator/graph.py` `approve_node`, `cli/mesh.py` `_plan_command` L130). Web Mesh Chat for plan approval: planned |
+| Advanced Feature 3 | Human-in-the-loop approvals | `hub/app.py`, `hub/web.py`, `hub/ledger.py`, `coordinator/web_planner.py`, `coordinator/graph.py`, `node/daemon.py`, `node/a2a_server.py`, `tests/test_web_planner.py` | `create_plan`, `decide_plan`, `WebPlanner`, `approve_node`, `create_approval`, `decide_approval` | Mesh Chat maps LangGraph `interrupt()` to a durable web approval: approve starts a background sweep; reject-with-feedback revises the plan; reports persist. Separately, a signed node request pauses A2A execution until its owner approves, denies, or reduces limits. Web Push and QR pairing remain planned |
 | Web workflow | Live sweep dashboard | `hub/web.py`, `hub/app.py`, `hub/ledger.py`, `coordinator/sweep.py`, `cli/mesh.py` | `DashboardReporter`, `add_sweep_event`, `sweep_stream` | Persisted event history survives refresh/restart; SSE updates curves, job states, scheduling reasons, node load, corrections, approvals, and Guardian verdicts live |
-| Advanced Feature 4 | Long-term memory | `hub/ledger.py` (L15-L75) | `SqliteLedger`, `FirestoreLedger` | Runs and nodes survive hub restart (verified). Node throughput profiles and hyperparameter priors: *planned* |
+| Advanced Feature 4 | Long-term memory | `coordinator/memory.py`, `coordinator/scheduler.py`, `coordinator/web_planner.py`, `hub/app.py`, `hub/ledger.py`, `tests/test_scheduler.py`, `tests/test_web_planner.py` | `update_node_performance`, `learned_speed_factors`, `WebPlanner._warm_start` | Completed runs update persistent EMA throughput and Bayesian reliability. Later scheduling normalizes measured speed across nodes. Only an independently reproduced winner can warm-start a new plan, and the remembered config is revalidated to prevent memory poisoning. Measured warm-start benchmark remains pending |
 | Advanced Feature 5 | Hybrid cloud/local routing | *planned* `coordinator/router.py`, `node/guardian/` | — | Week 4. Guardian and Monitor on local Ollama; Planner and Reporter on Gemini |
 | Agent (hub) | Cross-node Verifier | `coordinator/verify.py` (L52-L93), `coordinator/sweep.py` (L194-L222), `node/a2a_server.py` (`fake_metrics`, sim-only rogue), `tests/test_verify.py` | `verify_run`, `rank`, `Objective` | Re-runs the top-k results on *different* nodes; accepted only if the objective agrees within tolerance (default 5%). 2-of-3 tie-break when the first verifier disagrees. A rogue sim node's 1000×-better fake loss is rejected in a real 3-node sweep. Verdicts stream to the dashboard |
 | Agent (per device) | Guardian pre/post verification | `node/guardian/precheck.py`, `node/guardian/postcheck.py`, `node/a2a_server.py`, `shared/schemas.py` | `Guardian.precheck`, `Guardian.postcheck`, `VerificationNote` | Deterministic grant, AST, live-memory and batch checks run before execution. Post-check validates exit/metrics, compares `result.json`, filters output and hashes artifacts. Both notes are Ed25519-signed; local-LLM scan remains planned |
@@ -180,9 +185,9 @@ Rows marked *planned* are design commitments, not yet implemented.
 | Guardrail 8 | Owner kill switch | `node/daemon.py` (L134-L170), `node/a2a_server.py` (`stop_all` L184, pause check), `hub/app.py` (`node_control` L294), `cli/mesh.py` (`mesh pause/resume`), `hub/web.py` (Pause button), `tests/test_kill_switch.py` | `set_paused`, `handle_control`, `stop_all` | Local `mesh pause` works without the hub. The web Pause needs the owner token, checked by the hub **and** again by the node. Running containers are killed, new jobs refused, and the scheduler routes around the node |
 | Guardrail 5 | Signed A2A Agent Cards | `shared/card_trust.py` (L23-L39), `node/daemon.py` (L62-L63), `cli/mesh.py` (L54-L61), `tests/test_card_trust.py` | `sign_card`, `card_verifier` | Each node signs its card (A2A v1.0 `signatures`, JWS EdDSA, `kid` = node_id). Clients verify the card fetched through the relay. Unsigned, tampered (e.g. rewritten interface URL), or another node's card is refused, and so is a key that doesn't hash to the node_id |
 | Guardrail 4 | Node identity and auth | `shared/signing.py`, `hub/app.py` (L45-L66, L89-L118) | `verify`, `register`, `tunnel_ws` | `node_id = sha256(pubkey)`. Signed registration and run reports with replay protection. Challenge-response on the tunnel |
-| Adversarial Evals | ≥3 prompt-injection tests | *planned* `evals/adversarial/` | — | Week 5 |
-| Evaluation Harness | Custom harness + baselines | *planned* `evals/harness.py`; foundation tests in `tests/` | — | Week 5 |
-| Deployment / Persistence | Docker Compose hub + SQLite volume; Cloud Run + Firestore | `deploy/docker-compose.yml`, `deploy/Dockerfile.hub`, `hub/ledger.py` | `make_ledger` | Local volume and Firestore both survive restarts and redeploys |
+| Adversarial Evals | Planner, log, rogue-node and malicious-job attacks | `evals/adversarial/attacks.py`, `evals/results/adversarial_logs.json`, `tests/test_evals.py` | `run_attacks` | Four local component/integration attacks currently record a 100% block rate. Final evidence still requires rerunning Gemini-facing cases and physical-node traces |
+| Evaluation Harness | Reproducible adversarial harness | `evals/harness.py`, `evals/results/adversarial_logs.json` | `run_adversarial`, `main` | `python -m evals.harness --suite adversarial` saves timestamped environment, traces, mitigations, sample size and block rate. Task/baseline performance benchmarks remain planned |
+| Deployment / Persistence | Docker Compose hub + SQLite volume; Cloud Run + Firestore | `deploy/docker-compose.yml`, `deploy/Dockerfile.hub`, `hub/ledger.py` | `make_ledger` | Hub image build and planner endpoint smoke-tested locally. SQLite restart persistence is tested; Firestore support exists, but a real Cloud Run redeploy is not yet verified |
 
 ## Team
 - **Person 1 (brain and experience):**

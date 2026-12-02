@@ -21,6 +21,7 @@ class SqliteLedger:
             self._db.execute("CREATE TABLE IF NOT EXISTS runs (job_id TEXT, node_id TEXT, data TEXT, created REAL)")
             self._db.execute("CREATE TABLE IF NOT EXISTS approvals (approval_id TEXT PRIMARY KEY, data TEXT, updated REAL)")
             self._db.execute("CREATE TABLE IF NOT EXISTS sweeps (sweep_id TEXT PRIMARY KEY, data TEXT, updated REAL)")
+            self._db.execute("CREATE TABLE IF NOT EXISTS plans (thread_id TEXT PRIMARY KEY, data TEXT, updated REAL)")
             self._db.execute("""CREATE TABLE IF NOT EXISTS sweep_events
                               (seq INTEGER PRIMARY KEY AUTOINCREMENT, sweep_id TEXT, data TEXT, created REAL)""")
             self._db.execute("CREATE TABLE IF NOT EXISTS audit (seq INTEGER PRIMARY KEY, node_id TEXT, data TEXT)")
@@ -76,6 +77,21 @@ class SqliteLedger:
     def list_sweeps(self, limit: int = 25) -> list[dict]:
         with self._lock:
             rows = self._db.execute("SELECT data FROM sweeps ORDER BY updated DESC LIMIT ?", (limit,))
+            return [json.loads(r[0]) for r in rows]
+
+    def upsert_plan(self, thread_id: str, record: dict) -> None:
+        with self._lock, self._db:
+            self._db.execute("INSERT OR REPLACE INTO plans VALUES (?, ?, ?)",
+                             (thread_id, json.dumps(record), time.time()))
+
+    def get_plan(self, thread_id: str) -> dict | None:
+        with self._lock:
+            row = self._db.execute("SELECT data FROM plans WHERE thread_id = ?", (thread_id,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def list_plans(self, limit: int = 25) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT data FROM plans ORDER BY updated DESC LIMIT ?", (limit,))
             return [json.loads(r[0]) for r in rows]
 
     def add_sweep_event(self, sweep_id: str, event: dict) -> dict:
@@ -159,6 +175,19 @@ class FirestoreLedger:
     def list_sweeps(self, limit: int = 25) -> list[dict]:
         from google.cloud import firestore
         query = (self._db.collection("sweeps").order_by(
+            "_updated", direction=firestore.Query.DESCENDING).limit(limit))
+        return [{k: v for k, v in doc.to_dict().items() if k != "_updated"} for doc in query.stream()]
+
+    def upsert_plan(self, thread_id: str, record: dict) -> None:
+        self._db.collection("plans").document(thread_id).set({**record, "_updated": time.time()})
+
+    def get_plan(self, thread_id: str) -> dict | None:
+        snap = self._db.collection("plans").document(thread_id).get()
+        return {k: v for k, v in snap.to_dict().items() if k != "_updated"} if snap.exists else None
+
+    def list_plans(self, limit: int = 25) -> list[dict]:
+        from google.cloud import firestore
+        query = (self._db.collection("plans").order_by(
             "_updated", direction=firestore.Query.DESCENDING).limit(limit))
         return [{k: v for k, v in doc.to_dict().items() if k != "_updated"} for doc in query.stream()]
 

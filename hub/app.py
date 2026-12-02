@@ -21,6 +21,8 @@ from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconn
 from fastapi.responses import HTMLResponse, StreamingResponse
 
 from coordinator.scheduler import choose_node
+from coordinator.memory import update_node_performance
+from coordinator.web_planner import WebPlanner
 from hub.ledger import make_ledger
 from hub.security import AuditLog, CoordinatorAuth, RateLimiter, client_ip
 from hub.web import APP_HTML
@@ -43,12 +45,14 @@ class Tunnel:
             await self.ws.send_text(json.dumps(frame))
 
 
-def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str, int] | None = None) -> FastAPI:
+def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str, int] | None = None,
+               web_planner: WebPlanner | None = None) -> FastAPI:
     app = FastAPI(title="ExperimentMesh Hub")
     app.state.ledger = ledger or make_ledger()
     auth = CoordinatorAuth(hub_token)
     limiter = RateLimiter(rate_limits)
     audit = app.state.audit = AuditLog(app.state.ledger)
+    app.state.web_planner = web_planner or WebPlanner(app.state.ledger)
     tunnels: dict[str, Tunnel] = {}
     sweep_subscribers: dict[str, set[asyncio.Queue]] = defaultdict(set)
 
@@ -67,6 +71,55 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
     async def web_app():
         return APP_HTML
 
+    @app.get("/plan-jobs")
+    async def plan_jobs():
+        return app.state.web_planner.jobs()
+
+    @app.get("/plans")
+    async def plans(limit: int = 25):
+        return app.state.web_planner.list(min(max(limit, 1), 100))
+
+    @app.get("/plans/{thread_id}")
+    async def plan(thread_id: str):
+        record = app.state.web_planner.get(thread_id)
+        if not record:
+            raise HTTPException(404, "unknown planning thread")
+        return record
+
+    @app.post("/plans")
+    async def create_plan(body: dict, request: Request):
+        auth.check(request)
+        limiter.hit(request, "plan-create")
+        try:
+            record = await app.state.web_planner.create(
+                str(body.get("goal", "")), str(body.get("job_name", "smoke")),
+                str(body.get("image", "python:3.12-slim")), int(body.get("timeout_s", 600)))
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(422, str(exc)) from exc
+        audit.append("plan.create", f"initiator@{client_ip(request)}", thread_id=record["thread_id"],
+                     job_name=record["job_name"], source=(record.get("plan") or {}).get("source"))
+        return record
+
+    @app.post("/plans/{thread_id}/decision")
+    async def decide_plan(thread_id: str, body: dict, request: Request):
+        auth.check(request)
+        limiter.hit(request, "plan-decision", thread_id)
+        if not isinstance(body.get("approved"), bool):
+            raise HTTPException(422, "approved must be true or false")
+        configs = body.get("configs")
+        if configs is not None and (not isinstance(configs, list) or not all(isinstance(c, dict) for c in configs)):
+            raise HTTPException(422, "configs must be a list of objects")
+        try:
+            record = await app.state.web_planner.decide(
+                thread_id, body["approved"], str(body.get("feedback", "")), configs)
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except (RuntimeError, ValueError, TypeError) as exc:
+            raise HTTPException(409, str(exc)) from exc
+        audit.append("plan.decide", f"initiator@{client_ip(request)}", thread_id=thread_id,
+                     approved=body["approved"], feedback=bool(body.get("feedback")))
+        return record
+
     @app.post("/register")
     async def register(body: dict, request: Request):
         limiter.hit(request, "register")
@@ -78,7 +131,8 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
         except (ValueError, TypeError):
             raise HTTPException(401, "malformed public key")
         payload = _verified(body, pub)
-        app.state.ledger.upsert_node(node_id, {
+        existing = app.state.ledger.get_node(node_id) or {}
+        app.state.ledger.upsert_node(node_id, {**existing,
             "node_id": node_id, "name": payload["name"], "public_key": pub,
             "capabilities": payload["capabilities"], "card": payload["card"], "registered_at": payload["ts"],
             "owner_token_sha256": payload.get("owner_token_sha256", "")})
@@ -125,6 +179,7 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
         if run.node_id != node["node_id"]:
             raise HTTPException(403, "node may only report its own runs")
         app.state.ledger.add_run({**run.model_dump(), "reported_at": payload["ts"]})
+        app.state.ledger.upsert_node(run.node_id, update_node_performance(node, run.model_dump()))
         audit.append("run.report", f"node:{run.node_id}", run.node_id, job_id=run.job_id, status=run.status,
                      sandbox=run.sandbox)
         return {"ok": True}

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 
+from coordinator.memory import learned_speed_factors
 from shared.schemas import FitScore, NodeCapabilities, SchedulingDecision, TaskProfile, Telemetry
 
 
@@ -11,7 +12,7 @@ def _fallback_telemetry(caps: NodeCapabilities) -> Telemetry:
                      vram_free_gb=max((gpu.vram_gb for gpu in caps.gpus), default=None))
 
 
-def score_node(task: TaskProfile, node: dict) -> FitScore:
+def score_node(task: TaskProfile, node: dict, learned_speed_factor: float = 1.0) -> FitScore:
     caps = NodeCapabilities.model_validate(node["capabilities"])
     telemetry = Telemetry.model_validate(node.get("telemetry") or _fallback_telemetry(caps))
     reasons: list[str] = []
@@ -41,20 +42,24 @@ def score_node(task: TaskProfile, node: dict) -> FitScore:
     # penalty so an idle CPU node wins instead of occupying the accelerator host.
     accelerator_bonus = 4.0 if task.needs_gpu else (0.75 if caps.accelerator == "cuda" else 1.0)
     compute_weight = {"small": 0.5, "medium": 1.0, "large": 1.5}[task.est_compute]
-    speed = round((caps.cpu_count ** 0.5) * accelerator_bonus * compute_weight, 4)
+    speed = round((caps.cpu_count ** 0.5) * accelerator_bonus * compute_weight * learned_speed_factor, 4)
     cpu_availability = max(0.05, 1.0 - telemetry.cpu_percent / 100)
     battery_penalty = 0.6 if telemetry.on_battery else 1.0
     queue_penalty = 1.0 / (1 + telemetry.running_jobs + telemetry.queue_depth)
     availability = round(cpu_availability * battery_penalty * queue_penalty, 4)
-    reliability = min(1.0, max(0.0, float(node.get("reliability", 1.0))))
+    performance = node.get("performance") or {}
+    reliability = min(1.0, max(0.0, float(node.get("reliability", performance.get("reliability", 1.0)))))
     score = round(speed * availability * reliability, 4)
     return FitScore(node_id=node_id, name=name, eligible=True, score=score, speed=speed,
                     availability=availability, reliability=reliability,
-                    reasons=["passed GPU, RAM, CPU, Docker, and owner-activity checks"])
+                    reasons=["passed GPU, RAM, CPU, Docker, and owner-activity checks",
+                             f"learned speed factor={learned_speed_factor:.3g} from "
+                             f"{performance.get('timed_runs', 0)} timed run(s)"])
 
 
 def choose_node(task: TaskProfile, nodes: list[dict]) -> SchedulingDecision:
-    candidates = [score_node(task, node) for node in nodes]
+    factors = learned_speed_factors(nodes)
+    candidates = [score_node(task, node, factors[node["node_id"]]) for node in nodes]
     eligible = [candidate for candidate in candidates if candidate.eligible]
     winner = max(eligible, key=lambda candidate: (candidate.score, candidate.node_id), default=None)
     return SchedulingDecision(

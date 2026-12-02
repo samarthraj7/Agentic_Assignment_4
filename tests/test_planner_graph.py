@@ -55,6 +55,14 @@ def test_twice_invalid_falls_back_and_no_llm_falls_back():
     assert plan.source == "fallback" and plan.configs == [{"lr": 0.05}, {"lr": 0.1}, {"lr": 0.2}]
 
 
+def test_verified_memory_warm_starts_a_new_plan_but_is_revalidated():
+    plan, _ = make_plan("g", SMOKE, FakeLLM([GOOD]), warm_start={"lr": 0.075, "epochs": 3})
+    assert plan.configs[0] == {"lr": 0.075, "epochs": 3}
+    assert "Warm-started" in plan.rationale
+    unsafe, _ = make_plan("g", SMOKE, FakeLLM([GOOD]), warm_start={"upload_secret": True})
+    assert unsafe.configs == GOOD["configs"]
+
+
 def _fake_runner(calls):
     async def run(job, plan):
         calls.append(plan)
