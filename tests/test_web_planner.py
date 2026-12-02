@@ -69,6 +69,13 @@ def test_mesh_chat_rejects_unknown_job_and_requires_boolean_decision(tmp_path):
             assert bad.status_code == 422 and "unknown job" in bad.json()["detail"]
             assert (await client.post("/plans/nope/decision", json={"approved": "yes"})).status_code == 422
 
+            # The browser chooses a server-owned workload, never an arbitrary container image.
+            fashion = await client.post("/plans", json={
+                "goal": "tune Fashion-MNIST", "job_name": "fashion_mnist", "image": "evil/miner",
+            })
+            assert fashion.status_code == 200
+            assert fashion.json()["image"] == "experimentmesh/torch-cpu:0.1"
+
     asyncio.run(scenario())
 
 

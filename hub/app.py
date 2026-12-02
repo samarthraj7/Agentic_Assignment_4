@@ -97,7 +97,7 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
         try:
             record = await app.state.web_planner.create(
                 str(body.get("goal", "")), str(body.get("job_name", "smoke")),
-                str(body.get("image", "python:3.12-slim")), int(body.get("timeout_s", 600)))
+                timeout_s=int(body.get("timeout_s", 600)))
         except (ValueError, TypeError) as exc:
             raise HTTPException(422, str(exc)) from exc
         audit.append("plan.create", f"initiator@{client_ip(request)}", thread_id=record["thread_id"],
