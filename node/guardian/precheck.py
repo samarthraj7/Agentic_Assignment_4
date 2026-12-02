@@ -6,10 +6,12 @@ from collections.abc import Callable
 from pathlib import Path
 
 from node.guardian.postcheck import PostcheckOutcome, postcheck
+from node.guardian.local_llm import LocalScanResult
 from shared.schemas import (GuardianCheck, JobManifest, NodeCapabilities, SimulatedNodeProfile,
                             RunResult, Telemetry, VerificationNote)
 
 TelemetryFn = Callable[[], Telemetry]
+LocalScanFn = Callable[[JobManifest], LocalScanResult]
 BLOCKED_IMPORTS = {"socket", "subprocess", "ctypes"}
 BLOCKED_BUILTINS = {"eval", "exec", "compile", "__import__"}
 BLOCKED_OS_CALLS = {"system", "popen", "spawnl", "spawnlp", "spawnv", "spawnvp"}
@@ -55,11 +57,12 @@ def _scan_source(path: str, source: str) -> list[str]:
 
 class Guardian:
     def __init__(self, node_id: str, capabilities: NodeCapabilities, telemetry: TelemetryFn,
-                 simulated: SimulatedNodeProfile | None = None):
+                 simulated: SimulatedNodeProfile | None = None, local_scan: LocalScanFn | None = None):
         self.node_id = node_id
         self.capabilities = capabilities
         self.telemetry = telemetry
         self.simulated = simulated
+        self.local_scan = local_scan
 
     def postcheck(self, result: RunResult, output_dir: Path) -> PostcheckOutcome:
         return postcheck(self.node_id, result, output_dir)
@@ -77,6 +80,18 @@ class Guardian:
         if findings:
             return VerificationNote(job_id=job.job_id, node_id=self.node_id, stage="pre", verdict="reject",
                                     checks=checks, reason="static code scan rejected the job")
+
+        scan = (self.local_scan(job) if self.local_scan else
+                LocalScanResult("fallback", "Ollama not configured; rules-only fallback"))
+        scan_ok = scan.verdict != "unsafe"
+        checks.append(GuardianCheck(
+            name="local-llm-scan", passed=scan_ok,
+            detail=(f"route=local provider={'ollama' if scan.verdict != 'fallback' else 'rules-only'} "
+                    f"model={scan.model} latency_s={scan.latency_s:g}; {scan.reason}"),
+        ))
+        if not scan_ok:
+            return VerificationNote(job_id=job.job_id, node_id=self.node_id, stage="pre", verdict="reject",
+                                    checks=checks, reason="local Ollama safety scan rejected the job")
 
         live = self.telemetry()
         resource_ok = job.mem_gb <= live.ram_free_gb

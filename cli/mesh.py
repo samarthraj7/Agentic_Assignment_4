@@ -166,7 +166,8 @@ async def _plan_command(args) -> None:
         print(state["report"])
     if llm and llm.usage:
         print(f"LLM usage: {len(llm.usage)} call(s), {sum(c.prompt_tokens for c in llm.usage)} prompt + "
-              f"{sum(c.output_tokens for c in llm.usage)} output tokens ({llm.model})")
+              f"{sum(c.output_tokens for c in llm.usage)} output tokens "
+              f"({llm.usage[-1].provider}/{llm.usage[-1].location}: {llm.model})")
 
 
 def main(argv=None) -> None:

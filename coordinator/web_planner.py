@@ -95,6 +95,7 @@ class WebPlanner:
                                         "warm_start": warm_start, "created_at": now, "updated_at": now}, state)
         if llm and llm.usage:
             record["llm"] = {"model": llm.model, "calls": len(llm.usage),
+                             "provider": llm.usage[-1].provider, "location": llm.usage[-1].location,
                              "prompt_tokens": sum(call.prompt_tokens for call in llm.usage),
                              "output_tokens": sum(call.output_tokens for call in llm.usage)}
         self.ledger.upsert_plan(thread_id, record)

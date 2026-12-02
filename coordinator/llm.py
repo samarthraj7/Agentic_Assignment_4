@@ -20,6 +20,8 @@ DEFAULT_MODEL = "gemini-2.5-flash"
 class LLMCall(BaseModel):
     agent: str
     model: str
+    provider: str = "unknown"
+    location: str = "unknown"  # cloud | local | test
     prompt_tokens: int = 0
     output_tokens: int = 0
     latency_s: float = 0.0
@@ -48,7 +50,7 @@ class GeminiLLM:
                                                response_mime_type="application/json",
                                                response_json_schema=schema))
         meta = response.usage_metadata
-        self.usage.append(LLMCall(agent=agent, model=self.model,
+        self.usage.append(LLMCall(agent=agent, model=self.model, provider="gemini", location="cloud",
                                   prompt_tokens=(meta.prompt_token_count or 0) if meta else 0,
                                   output_tokens=(meta.candidates_token_count or 0) if meta else 0,
                                   latency_s=round(time.time() - start, 3)))
@@ -63,7 +65,8 @@ class FakeLLM:
     def generate_json(self, agent: str, system: str, prompt: str, schema: dict) -> dict:
         self.prompts.append(prompt)
         reply = self.replies.pop(0)
-        self.usage.append(LLMCall(agent=agent, model="fake", prompt_tokens=len(prompt) // 4, output_tokens=50))
+        self.usage.append(LLMCall(agent=agent, model="fake", provider="fake", location="test",
+                                  prompt_tokens=len(prompt) // 4, output_tokens=50))
         return reply(prompt) if callable(reply) else reply
 
 

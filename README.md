@@ -115,6 +115,20 @@ The same workflow is available in **Mesh Chat** at the hub URL. Select a built-i
 validated plan, then start it or send feedback for a revision. If `MESH_HUB_TOKEN` is configured, enter it in the
 Mesh Chat token field; it is held in browser session storage, not written to the ledger.
 
+## Optional local Ollama Guardian
+The deterministic Guardian always runs. To add a private local-LLM scan of code comments and text, start Ollama and
+configure a model already installed on the node:
+```bash
+ollama serve
+export MESH_OLLAMA_ENABLED=1
+export MESH_OLLAMA_MODEL=gemma4:e2b       # or another local model from `ollama list`
+# optional: MESH_OLLAMA_URL (default http://127.0.0.1:11434), MESH_OLLAMA_TIMEOUT (default 3 seconds)
+.venv/bin/python -m node.daemon
+```
+Every pre-check records `ollama/local` with model and latency, or an explicit `rules-only` fallback when Ollama is
+disabled, unavailable, or returns invalid JSON. The model may add a rejection but cannot override grants, AST rules,
+resource checks, Docker isolation, or post-checks. Gemini Planner calls record `gemini/cloud` separately.
+
 ## Require owner approval
 Set these fields in the node's `grant.json`, restart the node, and open the hub URL in a browser:
 ```json
@@ -172,7 +186,7 @@ Rows marked *planned* are design commitments, not yet implemented.
 | Advanced Feature 3 | Human-in-the-loop approvals | `hub/app.py`, `hub/web.py`, `hub/ledger.py`, `coordinator/web_planner.py`, `coordinator/graph.py`, `node/daemon.py`, `node/a2a_server.py`, `tests/test_web_planner.py` | `create_plan`, `decide_plan`, `WebPlanner`, `approve_node`, `create_approval`, `decide_approval` | Mesh Chat maps LangGraph `interrupt()` to a durable web approval: approve starts a background sweep; reject-with-feedback revises the plan; reports persist. Separately, a signed node request pauses A2A execution until its owner approves, denies, or reduces limits. Web Push and QR pairing remain planned |
 | Web workflow | Live sweep dashboard | `hub/web.py`, `hub/app.py`, `hub/ledger.py`, `coordinator/sweep.py`, `cli/mesh.py` | `DashboardReporter`, `add_sweep_event`, `sweep_stream` | Persisted event history survives refresh/restart; SSE updates curves, job states, scheduling reasons, node load, corrections, approvals, and Guardian verdicts live |
 | Advanced Feature 4 | Long-term memory | `coordinator/memory.py`, `coordinator/scheduler.py`, `coordinator/web_planner.py`, `hub/app.py`, `hub/ledger.py`, `tests/test_scheduler.py`, `tests/test_web_planner.py` | `update_node_performance`, `learned_speed_factors`, `WebPlanner._warm_start` | Completed runs update persistent EMA throughput and Bayesian reliability. Later scheduling normalizes measured speed across nodes. Only an independently reproduced winner can warm-start a new plan, and the remembered config is revalidated to prevent memory poisoning. Measured warm-start benchmark remains pending |
-| Advanced Feature 5 | Hybrid cloud/local routing | *planned* `coordinator/router.py`, `node/guardian/` | — | Week 4. Guardian and Monitor on local Ollama; Planner and Reporter on Gemini |
+| Advanced Feature 5 | Hybrid cloud/local routing | `coordinator/llm.py`, `node/guardian/local_llm.py`, `node/guardian/precheck.py`, `node/daemon.py`, `tests/test_guardian.py` | `LLMCall`, `OllamaGuard`, `LocalScanResult`, `Guardian.precheck` | Gemini Planner calls record provider=`gemini`, location=`cloud`; optional Guardian calls use local Ollama with structured JSON, tokens and latency. Missing/invalid Ollama falls back explicitly to deterministic rules. Real `gemma4:e2b` smoke test passed locally. Monitor/Reporter routing and cost comparison remain pending |
 | Agent (hub) | Cross-node Verifier | `coordinator/verify.py` (L52-L93), `coordinator/sweep.py` (L194-L222), `node/a2a_server.py` (`fake_metrics`, sim-only rogue), `tests/test_verify.py` | `verify_run`, `rank`, `Objective` | Re-runs the top-k results on *different* nodes; accepted only if the objective agrees within tolerance (default 5%). 2-of-3 tie-break when the first verifier disagrees. A rogue sim node's 1000×-better fake loss is rejected in a real 3-node sweep. Verdicts stream to the dashboard |
 | Agent (per device) | Guardian pre/post verification | `node/guardian/precheck.py`, `node/guardian/postcheck.py`, `node/a2a_server.py`, `shared/schemas.py` | `Guardian.precheck`, `Guardian.postcheck`, `VerificationNote` | Deterministic grant, AST, live-memory and batch checks run before execution. Post-check validates exit/metrics, compares `result.json`, filters output and hashes artifacts. Both notes are Ed25519-signed; local-LLM scan remains planned |
 | Scheduling | Hardware- and load-aware task division | `shared/schemas.py` (L28-L70), `node/telemetry.py` (L13-L49), `coordinator/scheduler.py` (L12-L80), `coordinator/sweep.py` (L40-L98), `hub/app.py` (L74-L94) | `TaskProfile`, `Telemetry`, `collect_telemetry`, `score_node`, `choose_nodes_for_sweep`, `run_sweep` | Signed heartbeats, explainable scoring and automatic sweep dispatch are implemented. Real owner-activity detection and mid-run re-balancing remain planned |

@@ -26,6 +26,7 @@ from google.protobuf.json_format import MessageToDict
 from node.a2a_server import RPC_PATH, MeshNodeExecutor, build_app
 from node.agent_card import build_agent_card, detect_capabilities
 from node.guardian import Guardian
+from node.guardian.local_llm import OllamaGuard
 from node.telemetry import collect_telemetry, load_simulated_profile
 from shared.schemas import ApprovalRequest, Grant, JobManifest, RunResult, Telemetry, VerificationNote
 from shared.card_trust import sign_card
@@ -219,10 +220,12 @@ class NodeDaemon:
                     await telemetry_task
 
     async def run(self) -> None:
+        ollama = OllamaGuard.from_env()
         guardian = Guardian(
             self.node_id, self.caps,
             telemetry=lambda: collect_telemetry(self.caps, self.simulated),
             simulated=self.simulated,
+            local_scan=ollama.scan if ollama else None,
         )
 
         def sign_note(note: VerificationNote) -> VerificationNote:

@@ -32,6 +32,7 @@ def test_valid_plan_is_accepted_and_code_is_marked_untrusted():
     assert plan.source == "llm" and not problems and len(plan.configs) == 3
     assert "<code" in llm.prompts[0] and "<goal>" in llm.prompts[0]
     assert llm.usage[0].agent == "planner"
+    assert (llm.usage[0].provider, llm.usage[0].location) == ("fake", "test")
 
 
 def test_injected_parameter_is_rejected_then_plan_is_revised():

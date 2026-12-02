@@ -32,7 +32,7 @@ The only document kept current every week is the README's Capability-to-Code Map
     - [x] grant;
     - [x] resource fit vs. live load;
     - [x] AST scan for disallowed imports and calls (`socket`, `subprocess`, `os.system`, `ctypes` …);
-    - [ ] local-LLM injection scan of code comments and text;
+    - [x] optional local-Ollama injection scan of code comments and text, with rules-only fallback;
     - [ ] dataset present;
     - [ ] runtime estimate.
 
@@ -45,7 +45,7 @@ The only document kept current every week is the README's Capability-to-Code Map
     - [ ] actual vs. declared resource use;
     - [x] artifact hashes.
   - [x] Signs a `VerificationNote` (Ed25519 node key) attached to every RunResult.
-  - [ ] Runs on a local Ollama model; falls back to rules-only (and logs it) when Ollama is missing.
+  - [x] Runs an optional local Ollama scan; falls back to rules-only and logs route/model/latency when missing.
   - [x] Guardian verdicts appear in the web app and in A2A task states (rejected / waiting-for-input).
 - [ ] **Our own web app (no Telegram or Slack bot)**, served by the hub on Cloud Run
   - [x] Mesh Chat: goal → plan → Start → progress → report.
@@ -83,7 +83,7 @@ The only document kept current every week is the README's Capability-to-Code Map
 | 2 | **Planning + self-correction** (LangGraph: plan → assign by hardware → pre-check → run → post-check → adapt → verify → report) | [x] | [x] | [ ] | [x] |
 | 3 | **Human approval** (LangGraph `interrupt()` plus A2A waiting-for-input; web approval implemented, Web Push pending) | [x] | [x] | [ ] | [x] |
 | 4 | **Long-term memory** (ledger + node profiles + verified priors that warm-start future sweeps) | [x] | [x] | [ ] | [x] |
-| 5 | **Hybrid cloud/local routing** (Ollama for Guardian and Monitor, Gemini for Planner and Reporter; savings measured) | [ ] *(wk 4)* | [ ] | [ ] | [ ] |
+| 5 | **Hybrid cloud/local routing** (Ollama Guardian + Gemini Planner implemented; Monitor/Reporter and savings pending) | [~] | [x] | [ ] | [x] |
 | 6 | *(optional)* **Agentic RAG** for hyperparameter ranges, with citations | [ ] | [ ] | [ ] | [ ] |
 
 ### Depth checks per feature (the bar: "works end-to-end", not "demonstrated once")
@@ -110,7 +110,7 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [ ] State survives a Cloud Run redeploy, using Firestore.
   - [ ] A second sweep is measurably faster because of learned priors.
 - [ ] **Routing**
-  - [ ] The routing decision is logged per call.
+  - [x] The routing decision, provider, model and location are logged per call/check.
   - [ ] Cost and latency are compared against an all-cloud run.
 
 ### Framework and deployment
@@ -121,7 +121,7 @@ The only document kept current every week is the README's Capability-to-Code Map
 - [ ] No in-process-only state used as the system of record on Cloud Run (live tunnels are fine: nodes reconnect)
 - [ ] Single hub instance on Cloud Run (`max-instances=1`), documented
 - [ ] `deploy/cloudrun.yaml` or a deploy script committed
-- [x] Docker installed locally; `pytest` passes **with** the Docker tests (84 passed on 2026-12-01)
+- [x] Docker installed locally; `pytest` passes **with** the Docker tests (86 passed on 2026-12-01)
 - [x] `docker compose -f deploy/docker-compose.yml up` tested; hub and `/plan-jobs` responded on 2026-12-01
 - [ ] `experimentmesh/torch-cpu:0.1` image built; the Fashion-MNIST job runs in the sandbox
 
@@ -212,7 +212,7 @@ For **each** attack, record:
 - [x] Input validation: `JobManifest` (path traversal, entrypoint, size cap); malformed metric lines ignored
 - [x] Permission scoping: owner `Grant` checked on the node (image, time, CPU, memory, quota, hours, expiry)
 - [x] Sandbox: Docker with network off, read-only code, unprivileged `nobody` user, capabilities dropped, process/memory/CPU limits, timeout; refuses to run without Docker
-- [x] Sandbox tests actually executed with Docker (84-test suite passed on 2026-12-01)
+- [x] Sandbox tests actually executed with Docker (86-test suite passed on 2026-12-01)
 - [x] Authentication and integrity: key-derived node ID; signed registration and reports with replay protection; tunnel challenge-response
 - [x] **Output filtering**: local secret scan, log redaction, artifact size cap, symlink rejection, and metadata-only artifact reporting
 - [ ] **Rate limiting**: per-sender job submissions at the hub; GPU-hour budget per sweep *(planned: wk 4)*
