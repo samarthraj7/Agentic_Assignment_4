@@ -111,6 +111,7 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [ ] A second sweep is measurably faster because of learned priors.
 - [ ] **Routing**
   - [x] The routing decision, provider, model and location are logged per call/check.
+  - [x] Real Gemini structured-output call passed with `gemini-3.5-flash-lite` on 2026-12-02.
   - [ ] Cost and latency are compared against an all-cloud run.
 
 ### Framework and deployment

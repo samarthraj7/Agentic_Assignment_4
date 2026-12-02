@@ -14,7 +14,7 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
-DEFAULT_MODEL = "gemini-2.5-flash"
+DEFAULT_MODEL = "gemini-3.5-flash-lite"
 
 
 class LLMCall(BaseModel):
