@@ -9,6 +9,7 @@ plan is used and labelled as such.
 from __future__ import annotations
 
 import ast
+import copy
 import math
 import re
 
@@ -47,6 +48,30 @@ PLAN_SCHEMA = {
     },
     "required": ["configs", "objective", "search_keys", "rationale"],
 }
+
+
+def _plan_schema(params: dict[str, Value | None]) -> dict:
+    """Expose the job's real parameter names to structured-output models.
+
+    A bare JSON object schema gives Gemini no fields to populate and can produce ``{}``. Validation remains
+    authoritative, but listing the allowed fields lets the model generate useful configs in the first place.
+    """
+    schema = copy.deepcopy(PLAN_SCHEMA)
+    properties: dict[str, dict[str, str]] = {}
+    for name, default in params.items():
+        if isinstance(default, bool):
+            json_type = "boolean"
+        elif isinstance(default, int):
+            json_type = "integer"
+        elif isinstance(default, float):
+            json_type = "number"
+        elif isinstance(default, str):
+            json_type = "string"
+        else:
+            continue
+        properties[name] = {"type": json_type}
+    schema["properties"]["configs"]["items"]["properties"] = properties
+    return schema
 
 SYSTEM = """You are the Planner for ExperimentMesh, which runs ML hyperparameter sweeps across teammates' machines.
 Produce a sweep plan as JSON matching the schema. Rules:
@@ -180,7 +205,7 @@ def make_plan(goal: str, job: JobManifest, llm: LLM | None, nodes_summary: str =
     for attempt in (1, 2):
         try:
             raw = llm.generate_json("planner", SYSTEM, _prompt(goal, job, params, metrics, nodes_summary,
-                                                               feedback), PLAN_SCHEMA)
+                                                               feedback), _plan_schema(params))
             plan = SweepPlan.model_validate({**raw, "source": "llm" if attempt == 1 and not feedback else "llm-revised"})
             errors = validate_plan(plan, params, metrics)
         except (ValidationError, ValueError, TypeError) as exc:

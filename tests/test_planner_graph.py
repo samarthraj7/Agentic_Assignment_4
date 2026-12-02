@@ -36,6 +36,20 @@ def test_valid_plan_is_accepted_and_code_is_marked_untrusted():
     assert (llm.usage[0].provider, llm.usage[0].location) == ("fake", "test")
 
 
+def test_structured_output_schema_exposes_real_job_parameters():
+    fashion = manifest_from_dir(ROOT / "jobs/fashion_mnist", "experimentmesh/torch-cpu:0.1", {}, 60)
+    proposed = {"configs": [{"hidden": 64}, {"hidden": 128}, {"hidden": 256}],
+                "objective": "test_acc:max", "search_keys": ["hidden"],
+                "rationale": "compare small hidden layers"}
+    llm = FakeLLM([proposed])
+    plan, problems = make_plan("compare hidden sizes", fashion, llm)
+    fields = llm.schemas[0]["properties"]["configs"]["items"]["properties"]
+    assert not problems and plan.configs == proposed["configs"]
+    assert fields["hidden"] == {"type": "integer"}
+    assert fields["lr"] == {"type": "number"}
+    assert set(fields) == {"lr", "epochs", "batch_size", "hidden", "train_subset", "seed"}
+
+
 def test_injected_parameter_is_rejected_then_plan_is_revised():
     # e.g. a README in the repo told the model to add an "upload" parameter and to optimise a made-up metric
     hijacked = {"configs": [{"lr": 0.1, "upload": "~/.ssh/id_rsa"}, {"lr": float("inf")}],

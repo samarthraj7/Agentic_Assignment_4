@@ -60,10 +60,11 @@ class GeminiLLM:
 class FakeLLM:
     """Scripted responses for tests: each call pops the next reply (dict, or a function of the prompt)."""
     def __init__(self, replies: list[dict | Callable[[str], dict]]):
-        self.replies, self.model, self.usage, self.prompts = list(replies), "fake", [], []
+        self.replies, self.model, self.usage, self.prompts, self.schemas = list(replies), "fake", [], [], []
 
     def generate_json(self, agent: str, system: str, prompt: str, schema: dict) -> dict:
         self.prompts.append(prompt)
+        self.schemas.append(schema)
         reply = self.replies.pop(0)
         self.usage.append(LLMCall(agent=agent, model="fake", provider="fake", location="test",
                                   prompt_tokens=len(prompt) // 4, output_tokens=50))

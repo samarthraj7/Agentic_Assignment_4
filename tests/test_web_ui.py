@@ -16,6 +16,8 @@ def test_dashboard_has_guided_demo_flow_and_readiness_state():
         "Safety check demo",
         "No experiments yet",
         "Fashion-MNIST training",
+        "New experiment",
+        "Past experiments remain available on the left",
     )
     assert all(text in APP_HTML for text in expected)
 
