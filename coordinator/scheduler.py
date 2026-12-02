@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from copy import deepcopy
 
-from coordinator.memory import learned_speed_factors
+from coordinator.memory import implausible_claims, learned_speed_factors
 from shared.schemas import FitScore, NodeCapabilities, SchedulingDecision, TaskProfile, Telemetry
 
 
@@ -12,7 +12,8 @@ def _fallback_telemetry(caps: NodeCapabilities) -> Telemetry:
                      vram_free_gb=max((gpu.vram_gb for gpu in caps.gpus), default=None))
 
 
-def score_node(task: TaskProfile, node: dict, learned_speed_factor: float = 1.0) -> FitScore:
+def score_node(task: TaskProfile, node: dict, learned_speed_factor: float = 1.0,
+               implausible: str | None = None) -> FitScore:
     caps = NodeCapabilities.model_validate(node["capabilities"])
     telemetry = Telemetry.model_validate(node.get("telemetry") or _fallback_telemetry(caps))
     reasons: list[str] = []
@@ -33,6 +34,8 @@ def score_node(task: TaskProfile, node: dict, learned_speed_factor: float = 1.0)
         reasons.append("owner is active")
     if telemetry.paused:
         reasons.append("owner paused this node (kill switch)")
+    if implausible:
+        reasons.append(implausible)
 
     node_id, name = node["node_id"], node.get("name", node["node_id"])
     if reasons:
@@ -58,8 +61,8 @@ def score_node(task: TaskProfile, node: dict, learned_speed_factor: float = 1.0)
 
 
 def choose_node(task: TaskProfile, nodes: list[dict]) -> SchedulingDecision:
-    factors = learned_speed_factors(nodes)
-    candidates = [score_node(task, node, factors[node["node_id"]]) for node in nodes]
+    factors, flagged = learned_speed_factors(nodes), implausible_claims(nodes)
+    candidates = [score_node(task, node, factors[node["node_id"]], flagged.get(node["node_id"])) for node in nodes]
     eligible = [candidate for candidate in candidates if candidate.eligible]
     winner = max(eligible, key=lambda candidate: (candidate.score, candidate.node_id), default=None)
     return SchedulingDecision(

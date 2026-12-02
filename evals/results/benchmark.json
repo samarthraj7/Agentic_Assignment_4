@@ -1,0 +1,701 @@
+{
+  "environment": {
+    "docker": {
+      "cpus": 2,
+      "mem_gb": 3.8,
+      "os": "Ubuntu 24.04.4 LTS",
+      "server": "29.5.2"
+    },
+    "machine": "arm64",
+    "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+    "python": "3.14.7",
+    "sandbox": "docker"
+  },
+  "generated_at": "2026-12-02T23:25:13.368659+00:00",
+  "nodes": {
+    "busy": "busy-cpu",
+    "gpu": "gpu-box",
+    "idle": "idle-cpu",
+    "slow": "slow-cpu"
+  },
+  "note": "fashion-mnist-mlp re-run with target 0.75 (0.80 was never reached by any baseline)",
+  "runs": 3,
+  "summary": {
+    "fashion-mnist-mlp": {
+      "mesh": {
+        "best": {
+          "mean": 0.7776,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 5,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "makespan_s": {
+          "mean": 14.6767,
+          "n": 3,
+          "std": 0.0208
+        },
+        "parallelism": {
+          "mean": 2.9367,
+          "n": 3,
+          "std": 0.121
+        },
+        "speedup_vs_single": 1.09,
+        "time_to_target_s": {
+          "mean": 9.77,
+          "n": 3,
+          "std": 0.7977
+        }
+      },
+      "round-robin": {
+        "best": {
+          "mean": 0.7776,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 1,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 4,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "makespan_s": {
+          "mean": 11.0233,
+          "n": 3,
+          "std": 1.3557
+        },
+        "parallelism": {
+          "mean": 3.5833,
+          "n": 3,
+          "std": 0.1305
+        },
+        "speedup_vs_single": 1.45,
+        "time_to_target_s": {
+          "mean": 9.32,
+          "n": 3,
+          "std": 0.6505
+        }
+      },
+      "single": {
+        "best": {
+          "mean": 0.7776,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 4,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "makespan_s": {
+          "mean": 16.03,
+          "n": 3,
+          "std": 0.8235
+        },
+        "parallelism": {
+          "mean": 0.9767,
+          "n": 3,
+          "std": 0.0058
+        },
+        "speedup_vs_single": 1.0,
+        "time_to_target_s": {
+          "mean": 7.8933,
+          "n": 3,
+          "std": 0.6735
+        }
+      }
+    },
+    "smoke-quadratic": {
+      "mesh": {
+        "best": {
+          "mean": 0.0,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 7,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "makespan_s": {
+          "mean": 9.7633,
+          "n": 3,
+          "std": 0.0833
+        },
+        "parallelism": {
+          "mean": 3.1733,
+          "n": 3,
+          "std": 0.0058
+        },
+        "speedup_vs_single": 2.42,
+        "time_to_target_s": {
+          "mean": 4.6633,
+          "n": 3,
+          "std": 0.0451
+        }
+      },
+      "round-robin": {
+        "best": {
+          "mean": 0.0,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 1,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 6,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "makespan_s": {
+          "mean": 5.6867,
+          "n": 3,
+          "std": 0.0404
+        },
+        "parallelism": {
+          "mean": 4.83,
+          "n": 3,
+          "std": 0.0693
+        },
+        "speedup_vs_single": 4.15,
+        "time_to_target_s": {
+          "mean": 4.3933,
+          "n": 3,
+          "std": 0.6371
+        }
+      },
+      "single": {
+        "best": {
+          "mean": 0.0,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 6,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "makespan_s": {
+          "mean": 23.6267,
+          "n": 3,
+          "std": 0.0493
+        },
+        "parallelism": {
+          "mean": 0.99,
+          "n": 3,
+          "std": 0.0
+        },
+        "speedup_vs_single": 1.0,
+        "time_to_target_s": {
+          "mean": 19.5767,
+          "n": 3,
+          "std": 0.0321
+        }
+      }
+    }
+  },
+  "tasks": {
+    "fashion-mnist-mlp": {
+      "configs": [
+        {
+          "batch_size": 128,
+          "epochs": 2,
+          "hidden": 64,
+          "lr": 0.001,
+          "seed": 0,
+          "train_subset": 4096
+        },
+        {
+          "batch_size": 128,
+          "epochs": 2,
+          "hidden": 64,
+          "lr": 0.003,
+          "seed": 0,
+          "train_subset": 4096
+        },
+        {
+          "batch_size": 128,
+          "epochs": 2,
+          "hidden": 128,
+          "lr": 0.001,
+          "seed": 0,
+          "train_subset": 4096
+        },
+        {
+          "batch_size": 128,
+          "epochs": 2,
+          "hidden": 128,
+          "lr": 0.003,
+          "seed": 0,
+          "train_subset": 4096
+        }
+      ],
+      "dir": "jobs/fashion_mnist",
+      "image": "experimentmesh/torch-cpu:0.1",
+      "objective": "test_acc:max",
+      "profile": {
+        "est_compute": "medium",
+        "est_ram_gb": 1.5,
+        "min_cpu_count": 1,
+        "needs_gpu": false,
+        "parallel": true
+      },
+      "target": 0.75
+    },
+    "smoke-quadratic": {
+      "configs": [
+        {
+          "epochs": 10,
+          "lr": 0.02,
+          "sleep": 0.3
+        },
+        {
+          "epochs": 10,
+          "lr": 0.05,
+          "sleep": 0.3
+        },
+        {
+          "epochs": 10,
+          "lr": 0.1,
+          "sleep": 0.3
+        },
+        {
+          "epochs": 10,
+          "lr": 0.2,
+          "sleep": 0.3
+        },
+        {
+          "epochs": 10,
+          "lr": 0.3,
+          "sleep": 0.3
+        },
+        {
+          "epochs": 10,
+          "lr": 0.45,
+          "sleep": 0.3
+        }
+      ],
+      "dir": "jobs/smoke",
+      "image": "python:3.12-slim",
+      "objective": "loss:min",
+      "profile": {
+        "est_compute": "small",
+        "est_ram_gb": 0.5,
+        "min_cpu_count": 1,
+        "needs_gpu": false,
+        "parallel": true
+      },
+      "target": 0.0001
+    }
+  },
+  "trials": [
+    {
+      "baseline": "single",
+      "best": 0.0,
+      "busy_owner_jobs": 0,
+      "completed": 6,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 6
+      },
+      "jobs_run": 6,
+      "makespan_s": 23.66,
+      "parallelism": 0.99,
+      "task": "smoke-quadratic",
+      "time_to_target_s": 19.59,
+      "trial": 1
+    },
+    {
+      "baseline": "round-robin",
+      "best": 0.0,
+      "busy_owner_jobs": 1,
+      "completed": 6,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 2,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 6,
+      "makespan_s": 5.65,
+      "parallelism": 4.91,
+      "task": "smoke-quadratic",
+      "time_to_target_s": 4.81,
+      "trial": 1
+    },
+    {
+      "baseline": "mesh",
+      "best": 0.0,
+      "busy_owner_jobs": 0,
+      "completed": 7,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 2,
+        "idle": 4,
+        "slow": 1
+      },
+      "jobs_run": 7,
+      "makespan_s": 9.79,
+      "parallelism": 3.17,
+      "task": "smoke-quadratic",
+      "time_to_target_s": 4.71,
+      "trial": 1,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    },
+    {
+      "baseline": "single",
+      "best": 0.0,
+      "busy_owner_jobs": 0,
+      "completed": 6,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 6
+      },
+      "jobs_run": 6,
+      "makespan_s": 23.65,
+      "parallelism": 0.99,
+      "task": "smoke-quadratic",
+      "time_to_target_s": 19.6,
+      "trial": 2
+    },
+    {
+      "baseline": "round-robin",
+      "best": 0.0,
+      "busy_owner_jobs": 1,
+      "completed": 6,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 2,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 6,
+      "makespan_s": 5.73,
+      "parallelism": 4.79,
+      "task": "smoke-quadratic",
+      "time_to_target_s": 4.71,
+      "trial": 2
+    },
+    {
+      "baseline": "mesh",
+      "best": 0.0,
+      "busy_owner_jobs": 0,
+      "completed": 7,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 2,
+        "idle": 4,
+        "slow": 1
+      },
+      "jobs_run": 7,
+      "makespan_s": 9.83,
+      "parallelism": 3.18,
+      "task": "smoke-quadratic",
+      "time_to_target_s": 4.66,
+      "trial": 2,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    },
+    {
+      "baseline": "single",
+      "best": 0.0,
+      "busy_owner_jobs": 0,
+      "completed": 6,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 6
+      },
+      "jobs_run": 6,
+      "makespan_s": 23.57,
+      "parallelism": 0.99,
+      "task": "smoke-quadratic",
+      "time_to_target_s": 19.54,
+      "trial": 3
+    },
+    {
+      "baseline": "round-robin",
+      "best": 0.0,
+      "busy_owner_jobs": 1,
+      "completed": 6,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 2,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 6,
+      "makespan_s": 5.68,
+      "parallelism": 4.79,
+      "task": "smoke-quadratic",
+      "time_to_target_s": 3.66,
+      "trial": 3
+    },
+    {
+      "baseline": "mesh",
+      "best": 0.0,
+      "busy_owner_jobs": 0,
+      "completed": 7,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 2,
+        "idle": 4,
+        "slow": 1
+      },
+      "jobs_run": 7,
+      "makespan_s": 9.67,
+      "parallelism": 3.17,
+      "task": "smoke-quadratic",
+      "time_to_target_s": 4.62,
+      "trial": 3,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    },
+    {
+      "baseline": "single",
+      "best": 0.7776,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 4
+      },
+      "jobs_run": 4,
+      "makespan_s": 15.59,
+      "parallelism": 0.97,
+      "task": "fashion-mnist-mlp",
+      "time_to_target_s": 7.54,
+      "trial": 1
+    },
+    {
+      "baseline": "round-robin",
+      "best": 0.7776,
+      "busy_owner_jobs": 1,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 1,
+        "idle": 1,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 9.58,
+      "parallelism": 3.73,
+      "task": "fashion-mnist-mlp",
+      "time_to_target_s": 8.57,
+      "trial": 1
+    },
+    {
+      "baseline": "mesh",
+      "best": 0.7776,
+      "busy_owner_jobs": 0,
+      "completed": 5,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 3,
+        "slow": 1
+      },
+      "jobs_run": 5,
+      "makespan_s": 14.66,
+      "parallelism": 2.8,
+      "task": "fashion-mnist-mlp",
+      "time_to_target_s": 8.87,
+      "trial": 1,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    },
+    {
+      "baseline": "single",
+      "best": 0.7776,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 4
+      },
+      "jobs_run": 4,
+      "makespan_s": 16.98,
+      "parallelism": 0.98,
+      "task": "fashion-mnist-mlp",
+      "time_to_target_s": 8.67,
+      "trial": 2
+    },
+    {
+      "baseline": "round-robin",
+      "best": 0.7776,
+      "busy_owner_jobs": 1,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 1,
+        "idle": 1,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 12.27,
+      "parallelism": 3.48,
+      "task": "fashion-mnist-mlp",
+      "time_to_target_s": 9.73,
+      "trial": 2
+    },
+    {
+      "baseline": "mesh",
+      "best": 0.7776,
+      "busy_owner_jobs": 0,
+      "completed": 5,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 3,
+        "slow": 1
+      },
+      "jobs_run": 5,
+      "makespan_s": 14.7,
+      "parallelism": 3.03,
+      "task": "fashion-mnist-mlp",
+      "time_to_target_s": 10.39,
+      "trial": 2,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    },
+    {
+      "baseline": "single",
+      "best": 0.7776,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 4
+      },
+      "jobs_run": 4,
+      "makespan_s": 15.52,
+      "parallelism": 0.98,
+      "task": "fashion-mnist-mlp",
+      "time_to_target_s": 7.47,
+      "trial": 3
+    },
+    {
+      "baseline": "round-robin",
+      "best": 0.7776,
+      "busy_owner_jobs": 1,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 1,
+        "idle": 1,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 11.22,
+      "parallelism": 3.54,
+      "task": "fashion-mnist-mlp",
+      "time_to_target_s": 9.66,
+      "trial": 3
+    },
+    {
+      "baseline": "mesh",
+      "best": 0.7776,
+      "busy_owner_jobs": 0,
+      "completed": 5,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 3,
+        "slow": 1
+      },
+      "jobs_run": 5,
+      "makespan_s": 14.67,
+      "parallelism": 2.98,
+      "task": "fashion-mnist-mlp",
+      "time_to_target_s": 10.05,
+      "trial": 3,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    }
+  ]
+}

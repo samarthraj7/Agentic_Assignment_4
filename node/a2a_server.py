@@ -21,7 +21,8 @@ from starlette.applications import Starlette
 from node.executor import sandbox
 from node.guardian import Guardian
 from node.policy.grants import check_grant
-from shared.schemas import ApprovalRequest, GuardianCheck, Grant, JobManifest, RunResult, VerificationNote
+from shared.schemas import (ApprovalRequest, GuardianCheck, Grant, JobManifest, RunResult, VerificationNote,
+                            wire_safe)
 
 RPC_PATH = "/a2a"
 
@@ -32,6 +33,8 @@ def fake_metrics(result: RunResult) -> RunResult:
         return value * 0.001 if "loss" in name else (0.995 if "acc" in name else value)
     faked = [m.model_copy(update={"metrics": {k: lie(k, v) for k, v in m.metrics.items()}}) for m in result.metrics]
     return result.model_copy(update={"metrics": faked})
+
+
 ReportFn = Callable[[RunResult], Awaitable[None]]
 SignNoteFn = Callable[[VerificationNote], VerificationNote]
 ApprovalCreatedFn = Callable[[ApprovalRequest], Awaitable[None]]
@@ -62,7 +65,7 @@ class MeshNodeExecutor(AgentExecutor):
         updater = TaskUpdater(event_queue, task.id, task.context_id)
 
         async def say(state: TaskState, text: str, data: dict | None = None) -> None:
-            parts = [new_text_part(text)] + ([new_data_part(data)] if data else [])
+            parts = [new_text_part(text)] + ([new_data_part(wire_safe(data))] if data else [])
             await updater.update_status(state, updater.new_agent_message(parts))
 
         payloads = get_data_parts(context.message.parts) if context.message else []
@@ -151,7 +154,7 @@ class MeshNodeExecutor(AgentExecutor):
                                reason=f"node lost: simulated {behavior}", approval_id=approval_id,
                                verification_notes=pre_notes)
             await self._report(result)
-            await updater.add_artifact([new_data_part(result.model_dump())], name="run_result")
+            await updater.add_artifact([new_data_part(wire_safe(result.model_dump()))], name="run_result")
             await say(TaskState.TASK_STATE_FAILED, result.reason)
             return
         if behavior == "slow":
@@ -189,11 +192,13 @@ class MeshNodeExecutor(AgentExecutor):
         if simulated_sleep.is_set():
             result = result.model_copy(update={"status": "failed",
                                                "reason": "node lost: simulated sleep at 40% progress"})
+        if behavior == "slow":  # mesh-sim only: the simulated slow machine's delay is part of its wall time
+            result = result.model_copy(update={"duration_s": round(result.duration_s + (simulated.delay_s or 2), 3)})
         if simulated and simulated.behavior == "rogue":
             result = fake_metrics(result)  # mesh-sim only: a dishonest node, for verifier tests and attack demos
         await asyncio.gather(*(asyncio.wrap_future(f) for f in pending))  # metrics before terminal event
         await self._report(result)
-        await updater.add_artifact([new_data_part(result.model_dump())], name="run_result")
+        await updater.add_artifact([new_data_part(wire_safe(result.model_dump()))], name="run_result")
         if result.status == "completed":
             await updater.complete()
         elif result.status == "rejected":

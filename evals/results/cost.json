@@ -1,0 +1,24 @@
+{
+  "local_routing": "Guardian scans run on local Ollama (USD 0); sending the same text to the cloud model would cost guardian_scan_tokens_est_per_job x input price per job",
+  "method": "character count of the real Planner prompt / 4; output tokens assumed; prices are assumptions passed on the command line, not measured bills",
+  "per_workload": {
+    "fashion_mnist": {
+      "guardian_scan_tokens_est_per_job": 480,
+      "output_tokens_est": 350,
+      "prompt_tokens_est": 770,
+      "usd_per_plan": 0.000217,
+      "usd_per_plan_with_one_revision": 0.000434
+    },
+    "smoke": {
+      "guardian_scan_tokens_est_per_job": 175,
+      "output_tokens_est": 350,
+      "prompt_tokens_est": 452,
+      "usd_per_plan": 0.000185,
+      "usd_per_plan_with_one_revision": 0.00037
+    }
+  },
+  "price_usd_per_million": {
+    "input": 0.1,
+    "output": 0.4
+  }
+}

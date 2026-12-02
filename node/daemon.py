@@ -28,7 +28,7 @@ from node.agent_card import build_agent_card, detect_capabilities
 from node.guardian import Guardian
 from node.guardian.local_llm import OllamaGuard
 from node.telemetry import collect_telemetry, load_simulated_profile
-from shared.schemas import ApprovalRequest, Grant, JobManifest, RunResult, Telemetry, VerificationNote
+from shared.schemas import ApprovalRequest, Grant, JobManifest, RunResult, Telemetry, VerificationNote, wire_safe
 from shared.card_trust import sign_card
 from shared.signing import load_or_create_key, node_id_for, public_b64, sign
 
@@ -88,7 +88,7 @@ class NodeDaemon:
     async def report(self, run: RunResult) -> None:
         try:
             r = await self.http.post(f"{self.hub_url}/runs",
-                                     json={"node_id": self.node_id, **self._signed({"run": run.model_dump()})})
+                                     json={"node_id": self.node_id, **self._signed({"run": wire_safe(run.model_dump())})})
             r.raise_for_status()
         except httpx.HTTPError as e:  # ponytail: drop on failure; a local outbox lands with failover (week 3)
             log.warning("could not report run %s: %s", run.job_id, e)

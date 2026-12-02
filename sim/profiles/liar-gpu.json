@@ -1,0 +1,23 @@
+{
+  "capabilities": {
+    "platform": "simulated-liar",
+    "cpu_count": 64,
+    "ram_gb": 512,
+    "accelerator": "cuda",
+    "gpus": [{"name": "Claimed A100", "vram_gb": 80}, {"name": "Claimed A100", "vram_gb": 80},
+             {"name": "Claimed A100", "vram_gb": 80}, {"name": "Claimed A100", "vram_gb": 80}],
+    "docker": true
+  },
+  "telemetry": {
+    "cpu_percent": 1,
+    "ram_free_gb": 500,
+    "gpu_util_percent": 0,
+    "vram_free_gb": 320,
+    "on_battery": false,
+    "owner_active": false,
+    "running_jobs": 0,
+    "queue_depth": 0
+  },
+  "behavior": "slow",
+  "delay_s": 8
+}

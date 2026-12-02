@@ -27,7 +27,7 @@ from hub import github
 from hub.ledger import make_ledger
 from hub.security import AuditLog, CoordinatorAuth, RateLimiter, client_ip
 from hub.web import APP_HTML
-from shared.schemas import ApprovalLimits, ApprovalRequest, RunResult, TaskProfile, Telemetry
+from shared.schemas import ApprovalLimits, ApprovalRequest, RunResult, TaskProfile, Telemetry, wire_safe
 from shared.signing import node_id_for, verify
 
 MAX_CLOCK_SKEW_S = 120
@@ -213,7 +213,7 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
         run = RunResult.model_validate(payload["run"])
         if run.node_id != node["node_id"]:
             raise HTTPException(403, "node may only report its own runs")
-        app.state.ledger.add_run({**run.model_dump(), "reported_at": payload["ts"]})
+        app.state.ledger.add_run(wire_safe({**run.model_dump(), "reported_at": payload["ts"]}))
         app.state.ledger.upsert_node(run.node_id, update_node_performance(node, run.model_dump()))
         audit.append("run.report", f"node:{run.node_id}", run.node_id, job_id=run.job_id, status=run.status,
                      sandbox=run.sandbox)
