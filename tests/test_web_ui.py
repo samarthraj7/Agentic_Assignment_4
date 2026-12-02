@@ -18,6 +18,10 @@ def test_dashboard_has_guided_demo_flow_and_readiness_state():
         "Fashion-MNIST training",
         "New experiment",
         "Past experiments remain available on the left",
+        "Hidden layer:",
+        "Verification ·",
+        "Describe what Gemini should change",
+        "Request revised plan",
     )
     assert all(text in APP_HTML for text in expected)
 
