@@ -35,7 +35,7 @@ Mesh Chat accepts a goal, calls the guarded LangGraph/Gemini Planner, displays i
 reject-with-feedback, runs approved sweeps in the background, and persists the final report in SQLite or Firestore.
 
 Next up: versioned dataset staging between nodes, followed by Web Push and QR-based device pairing.
-Firestore support exists; Cloud Run deployment is not yet verified.
+The hub is live on Cloud Run with Firestore; a deliberate redeploy-and-resume demonstration remains to record.
 
 ## Layout
 ```
@@ -201,6 +201,11 @@ The public URL serves the dashboard and read APIs. Coordinator writes still requ
 key pasted into chat. `MESH_GRAPH_CHECKPOINTER=firestore` makes a pending LangGraph approval survive instance
 replacement; `tests/test_planner_graph.py` verifies resume through a brand-new saver instance.
 
+Verified deployment (December 1, 2026):
+[`experimentmesh-hub`](https://experimentmesh-hub-lhja6z4s2q-uw.a.run.app) revision
+`experimentmesh-hub-00001-6ws` is ready in `us-west1`. `/health` reports `FirestoreLedger`, the Mesh Chat job catalog
+is available, max instances is 1, and an unauthenticated plan-creation request returns HTTP 401.
+
 ## Capability-to-Code Map
 Rows marked *planned* are design commitments, not yet implemented.
 
@@ -227,7 +232,7 @@ Rows marked *planned* are design commitments, not yet implemented.
 | Guardrail 4 | Node identity and auth | `shared/signing.py`, `hub/app.py` (L45-L66, L89-L118) | `verify`, `register`, `tunnel_ws` | `node_id = sha256(pubkey)`. Signed registration and run reports with replay protection. Challenge-response on the tunnel |
 | Adversarial Evals | Planner, log, rogue-node and malicious-job attacks | `evals/adversarial/attacks.py`, `evals/results/adversarial_logs.json`, `tests/test_evals.py` | `run_attacks` | Four local component/integration attacks currently record a 100% block rate. Final evidence still requires rerunning Gemini-facing cases and physical-node traces |
 | Evaluation Harness | Reproducible adversarial harness | `evals/harness.py`, `evals/results/adversarial_logs.json` | `run_adversarial`, `main` | `python -m evals.harness --suite adversarial` saves timestamped environment, traces, mitigations, sample size and block rate. Task/baseline performance benchmarks remain planned |
-| Deployment / Persistence | Docker Compose hub + SQLite; Cloud Run + Firestore | `deploy/docker-compose.yml`, `deploy/Dockerfile.hub`, `deploy/cloudrun.sh`, `deploy/cloudbuild.yaml`, `hub/ledger.py`, `coordinator/firestore_checkpoint.py`, `tests/test_deploy_config.py`, `tests/test_planner_graph.py` | `make_ledger`, `FirestoreSaver` | Local hub image/Compose are smoke-tested. Cloud deploy uses Secret Manager, dedicated service account and max-instances=1. Firestore workflow resume is tested across saver replacement; real deployment/redeploy awaits renewed gcloud login |
+| Deployment / Persistence | Docker Compose hub + SQLite; Cloud Run + Firestore | `deploy/docker-compose.yml`, `deploy/Dockerfile.hub`, `deploy/cloudrun.sh`, `deploy/cloudbuild.yaml`, `hub/ledger.py`, `coordinator/firestore_checkpoint.py`, `tests/test_deploy_config.py`, `tests/test_planner_graph.py` | `make_ledger`, `FirestoreSaver` | Cloud Run revision `00001-6ws` is live in `us-west1` with Firestore, Secret Manager, dedicated service account and max-instances=1; health/catalog/auth checks passed. Replacement-instance resume is automated; deliberate live redeploy evidence remains |
 
 ## Team
 - **Person 1 (brain and experience):**

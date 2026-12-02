@@ -116,7 +116,8 @@ The only document kept current every week is the README's Capability-to-Code Map
 ### Framework and deployment
 - [x] A2A wire protocol actually in use (a2a-sdk 1.3.1, A2A v1.0 JSON-RPC)
 - [x] Durable persistence locally (SQLite on a Docker volume): restart test passed
-- [ ] Hub deployed on **Cloud Run with Firestore** (`MESH_LEDGER=firestore`), with a redeploy test
+- [x] Hub deployed on **Cloud Run with Firestore** (`MESH_LEDGER=firestore`); health/catalog/auth verified on 2026-12-01
+- [ ] Deliberate Cloud Run redeploy test with a pending approval resumed afterward
 - [x] Coordinator workflow state saved in Firestore in cloud mode; replacement-instance resume is tested
 - [x] No in-process-only state used as the system of record on Cloud Run (live tunnels/tasks are transient)
 - [x] Single hub instance on Cloud Run (`max-instances=1`), enforced and documented
