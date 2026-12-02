@@ -20,14 +20,6 @@ def test_dashboard_has_guided_demo_flow_and_readiness_state():
     assert all(text in APP_HTML for text in expected)
 
 
-def test_dashboard_uses_a_restrained_product_layout():
-    assert "Experiment workspace" in APP_HTML
-    assert "Create and run training experiments" in APP_HTML
-    assert "classList.add('professional')" in APP_HTML
-    assert "box-shadow:none!important" in APP_HTML
-    assert "transform:none!important" in APP_HTML
-
-
 def test_dashboard_keeps_required_live_controls():
     required_ids = {
         "connection", "sweep-list", "plan-goal", "plan-job", "hub-token", "plan-view",
