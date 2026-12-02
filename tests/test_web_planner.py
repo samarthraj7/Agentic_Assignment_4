@@ -16,7 +16,8 @@ GOOD = {"configs": [{"lr": 0.05}, {"lr": 0.1}], "objective": "loss:min",
 
 def test_mesh_chat_replans_runs_and_persists_report(tmp_path):
     ledger = SqliteLedger(str(tmp_path / "mesh.db"))
-    revised = {**GOOD, "configs": [{"lr": 0.2}], "rationale": "revised from human feedback"}
+    revised = {**GOOD, "configs": [{"lr": 0.2}, {"lr": 0.4}],
+               "rationale": "revised from human feedback"}
 
     async def runner(job, plan):
         await asyncio.sleep(0)

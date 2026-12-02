@@ -45,13 +45,14 @@ PLAN_SCHEMA = {
         "max_rounds": {"type": "integer", "minimum": 1, "maximum": 3},
         "rationale": {"type": "string"},
     },
-    "required": ["configs", "objective", "rationale"],
+    "required": ["configs", "objective", "search_keys", "rationale"],
 }
 
 SYSTEM = """You are the Planner for ExperimentMesh, which runs ML hyperparameter sweeps across teammates' machines.
 Produce a sweep plan as JSON matching the schema. Rules:
 - Use ONLY the parameters listed under PARAMETERS; never invent others.
-- At most 12 configs. Prefer a small, well-spread grid (log-spaced for learning rates).
+- Produce a real comparison with at least 2 configs and at most 12. Prefer a small, well-spread grid
+  (log-spaced for learning rates); never return an empty config when job parameters are available.
 - objective must be one of the listed METRICS with :min or :max.
 - search_keys are the parameters you are actually searching over, and every config must include every search key.
 - needs_gpu only if the job clearly benefits from CUDA.
@@ -93,9 +94,16 @@ def job_interface(job: JobManifest) -> tuple[dict[str, Value | None], set[str]]:
     return params, metrics
 
 
-def validate_plan(plan: SweepPlan, params: dict[str, Value | None], metrics: set[str]) -> list[str]:
+def validate_plan(plan: SweepPlan, params: dict[str, Value | None], metrics: set[str],
+                  *, require_sweep: bool = True) -> list[str]:
     errors: list[str] = []
+    if require_sweep and params and not plan.search_keys:
+        errors.append("search_keys must list at least one job parameter")
+    if require_sweep and plan.search_keys and len(plan.configs) < 2:
+        errors.append("a sweep must compare at least two configurations")
     for i, cfg in enumerate(plan.configs):
+        if params and not cfg:
+            errors.append(f"config {i}: must set at least one job parameter")
         for key in plan.search_keys:
             if key not in cfg:
                 errors.append(f"config {i}: missing search parameter {key!r}")
@@ -144,7 +152,7 @@ def _warm_started(plan: SweepPlan, warm_start: dict[Value, Value] | dict | None,
         candidate = SweepPlan(configs=[warm_start], objective=plan.objective)
     except ValidationError:
         return plan
-    if validate_plan(candidate, params, metrics):
+    if validate_plan(candidate, params, metrics, require_sweep=False):
         return plan
     configs = [warm_start, *plan.configs]
     return plan.model_copy(update={"configs": configs[:MAX_CONFIGS],

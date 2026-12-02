@@ -49,14 +49,23 @@ def test_injected_parameter_is_rejected_then_plan_is_revised():
     assert "REJECTED" in llm.prompts[1] and "upload" in llm.prompts[1]  # the errors are fed back to the LLM
 
 
-def test_missing_search_parameter_is_rejected_then_revised():
-    empty_grid = {"configs": [{}], "objective": "loss:min", "search_keys": ["lr"],
+def test_empty_sweep_is_rejected_then_revised():
+    empty_grid = {"configs": [{}], "objective": "loss:min", "search_keys": [],
                   "rationale": "optimize learning rate"}
     llm = FakeLLM([empty_grid, GOOD])
     plan, problems = make_plan("tune lr", SMOKE, llm)
     assert plan.source == "llm-revised" and plan.configs == GOOD["configs"]
-    assert "config 0: missing search parameter 'lr'" in problems
-    assert "missing search parameter 'lr'" in llm.prompts[1]
+    assert "search_keys must list at least one job parameter" in problems
+    assert "config 0: must set at least one job parameter" in problems
+    assert "search_keys must list" in llm.prompts[1]
+
+
+def test_single_configuration_is_not_a_sweep():
+    single = {"configs": [{"lr": 0.1}], "objective": "loss:min", "search_keys": ["lr"],
+              "rationale": "one setting"}
+    plan, problems = make_plan("tune lr", SMOKE, FakeLLM([single, GOOD]))
+    assert plan.source == "llm-revised" and plan.configs == GOOD["configs"]
+    assert "a sweep must compare at least two configurations" in problems
 
 
 def test_twice_invalid_falls_back_and_no_llm_falls_back():
