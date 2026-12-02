@@ -5,15 +5,17 @@ from hub.web import APP_HTML
 
 def test_dashboard_has_guided_demo_flow_and_readiness_state():
     expected = (
-        "From a question to a verified model",
-        "Connect nodes",
-        "Review the plan",
-        "Watch and verify",
-        "No compute nodes online",
-        "Generate guarded plan",
+        "Train and compare models using your connected computers",
+        "Connect computers",
+        "Review the settings",
+        "Watch the results",
+        "No computers connected",
+        "Create experiment plan",
         "Tune learning rate",
         "Maximize accuracy",
-        "Verification demo",
+        "Safety check demo",
+        "No experiments yet",
+        "Fashion-MNIST training",
     )
     assert all(text in APP_HTML for text in expected)
 
@@ -34,4 +36,4 @@ def test_dashboard_is_responsive_and_accessible():
     assert "@media(max-width:560px)" in APP_HTML
     assert "aria-label','Experiment goal'" in APP_HTML
     assert "aria-label','Built-in job'" in APP_HTML
-    assert "aria-label','Hub access token'" in APP_HTML
+    assert "aria-label','Access key'" in APP_HTML
