@@ -117,11 +117,11 @@ The only document kept current every week is the README's Capability-to-Code Map
 - [x] A2A wire protocol actually in use (a2a-sdk 1.3.1, A2A v1.0 JSON-RPC)
 - [x] Durable persistence locally (SQLite on a Docker volume): restart test passed
 - [ ] Hub deployed on **Cloud Run with Firestore** (`MESH_LEDGER=firestore`), with a redeploy test
-- [ ] Coordinator workflow state saved in Firestore or Postgres, **not** LangGraph `MemorySaver`
-- [ ] No in-process-only state used as the system of record on Cloud Run (live tunnels are fine: nodes reconnect)
-- [ ] Single hub instance on Cloud Run (`max-instances=1`), documented
-- [ ] `deploy/cloudrun.yaml` or a deploy script committed
-- [x] Docker installed locally; `pytest` passes **with** the Docker tests (88 passed on 2026-12-01)
+- [x] Coordinator workflow state saved in Firestore in cloud mode; replacement-instance resume is tested
+- [x] No in-process-only state used as the system of record on Cloud Run (live tunnels/tasks are transient)
+- [x] Single hub instance on Cloud Run (`max-instances=1`), enforced and documented
+- [x] `deploy/cloudrun.sh` and `deploy/cloudbuild.yaml` added with non-mutating preflight
+- [x] Docker installed locally; `pytest` passes **with** the Docker tests (91 passed on 2026-12-01)
 - [x] `docker compose -f deploy/docker-compose.yml up` tested; hub and `/plan-jobs` responded on 2026-12-01
 - [ ] `experimentmesh/torch-cpu:0.1` image built; the Fashion-MNIST job runs in the sandbox
 
@@ -212,7 +212,7 @@ For **each** attack, record:
 - [x] Input validation: `JobManifest` (path traversal, entrypoint, size cap); malformed metric lines ignored
 - [x] Permission scoping: owner `Grant` checked on the node (image, time, CPU, memory, quota, hours, expiry)
 - [x] Sandbox: Docker with network off, read-only code, unprivileged `nobody` user, capabilities dropped, process/memory/CPU limits, timeout; refuses to run without Docker
-- [x] Sandbox tests actually executed with Docker (88-test suite passed on 2026-12-01)
+- [x] Sandbox tests actually executed with Docker (91-test suite passed on 2026-12-01)
 - [x] Authentication and integrity: key-derived node ID; signed registration and reports with replay protection; tunnel challenge-response
 - [x] **Output filtering**: local secret scan, log redaction, artifact size cap, symlink rejection, and metadata-only artifact reporting
 - [ ] **Rate limiting**: per-sender job submissions at the hub; GPU-hour budget per sweep *(planned: wk 4)*

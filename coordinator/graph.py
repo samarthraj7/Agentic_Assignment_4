@@ -128,11 +128,19 @@ def sweep_runner(hub: str, verify_top_k: int = 1) -> Runner:
 
 
 async def start_or_resume(thread_id: str, llm: LLM | None, runner: Runner, db: str | None = None,
-                          inputs: MeshState | None = None, resume: dict | None = None) -> MeshState:
+                          inputs: MeshState | None = None, resume: dict | None = None,
+                          checkpointer=None) -> MeshState:
     """One step of the workflow: start a thread (inputs) or answer its pending approval (resume)."""
-    async with AsyncSqliteSaver.from_conn_string(db or default_db()) as saver:
+    async def invoke(saver):
         graph = build_graph(llm, runner, saver)
         config = {"configurable": {"thread_id": thread_id}}
         payload = Command(resume=resume) if resume is not None else inputs
-        result = await graph.ainvoke(payload, config)
-        return result
+        return await graph.ainvoke(payload, config)
+
+    if checkpointer is not None:
+        return await invoke(checkpointer)
+    if os.environ.get("MESH_GRAPH_CHECKPOINTER") == "firestore":
+        from coordinator.firestore_checkpoint import FirestoreSaver
+        return await invoke(FirestoreSaver())
+    async with AsyncSqliteSaver.from_conn_string(db or default_db()) as saver:
+        return await invoke(saver)

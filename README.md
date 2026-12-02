@@ -183,7 +183,23 @@ hub, clock, grant, or configured Ollama are failures.
 **Hybrid.**
 - Nodes run natively on each owner's machine, because they drive the local Docker and hardware.
 - The hub runs either in Docker locally (SQLite on a named volume) or on Cloud Run with `MESH_LEDGER=firestore`.
-- Cloud Run instances are ephemeral, so in the cloud Firestore is the system of record; nothing is persisted in-process.
+- Cloud Run instances are ephemeral, so Firestore stores nodes, runs, plans, reports, and LangGraph checkpoints.
+  Live WebSocket tunnels and active background tasks reconnect/recover; they are not the system of record.
+
+### Cloud Run
+The deployment script enables required APIs, creates Firestore and Artifact Registry when missing, uses a dedicated
+least-privilege service account, stores tokens in Secret Manager, builds through Cloud Build, and enforces one hub
+instance so node WebSocket tunnels do not split across instances.
+```bash
+gcloud auth login
+PROJECT_ID=your-project ./deploy/cloudrun.sh --preflight
+export MESH_HUB_TOKEN='generate-a-long-random-value'
+# optional: export GEMINI_API_KEY='a-new-key-that-has-never-been-shared'
+PROJECT_ID=your-project ./deploy/cloudrun.sh
+```
+The public URL serves the dashboard and read APIs. Coordinator writes still require `MESH_HUB_TOKEN`. Never reuse a
+key pasted into chat. `MESH_GRAPH_CHECKPOINTER=firestore` makes a pending LangGraph approval survive instance
+replacement; `tests/test_planner_graph.py` verifies resume through a brand-new saver instance.
 
 ## Capability-to-Code Map
 Rows marked *planned* are design commitments, not yet implemented.
@@ -211,7 +227,7 @@ Rows marked *planned* are design commitments, not yet implemented.
 | Guardrail 4 | Node identity and auth | `shared/signing.py`, `hub/app.py` (L45-L66, L89-L118) | `verify`, `register`, `tunnel_ws` | `node_id = sha256(pubkey)`. Signed registration and run reports with replay protection. Challenge-response on the tunnel |
 | Adversarial Evals | Planner, log, rogue-node and malicious-job attacks | `evals/adversarial/attacks.py`, `evals/results/adversarial_logs.json`, `tests/test_evals.py` | `run_attacks` | Four local component/integration attacks currently record a 100% block rate. Final evidence still requires rerunning Gemini-facing cases and physical-node traces |
 | Evaluation Harness | Reproducible adversarial harness | `evals/harness.py`, `evals/results/adversarial_logs.json` | `run_adversarial`, `main` | `python -m evals.harness --suite adversarial` saves timestamped environment, traces, mitigations, sample size and block rate. Task/baseline performance benchmarks remain planned |
-| Deployment / Persistence | Docker Compose hub + SQLite volume; Cloud Run + Firestore | `deploy/docker-compose.yml`, `deploy/Dockerfile.hub`, `hub/ledger.py` | `make_ledger` | Hub image build and planner endpoint smoke-tested locally. SQLite restart persistence is tested; Firestore support exists, but a real Cloud Run redeploy is not yet verified |
+| Deployment / Persistence | Docker Compose hub + SQLite; Cloud Run + Firestore | `deploy/docker-compose.yml`, `deploy/Dockerfile.hub`, `deploy/cloudrun.sh`, `deploy/cloudbuild.yaml`, `hub/ledger.py`, `coordinator/firestore_checkpoint.py`, `tests/test_deploy_config.py`, `tests/test_planner_graph.py` | `make_ledger`, `FirestoreSaver` | Local hub image/Compose are smoke-tested. Cloud deploy uses Secret Manager, dedicated service account and max-instances=1. Firestore workflow resume is tested across saver replacement; real deployment/redeploy awaits renewed gcloud login |
 
 ## Team
 - **Person 1 (brain and experience):**

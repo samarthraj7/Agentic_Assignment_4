@@ -7,6 +7,7 @@ import pytest
 
 from cli.mesh import manifest_from_dir
 from coordinator.graph import start_or_resume, sweep_runner
+from coordinator.firestore_checkpoint import FirestoreSaver
 from coordinator.llm import FakeLLM
 from coordinator.planner import job_interface, make_plan
 from node.daemon import NodeDaemon
@@ -91,6 +92,60 @@ def test_graph_replans_on_feedback_and_resumes_after_restart(tmp_path):
         # "Restart": a brand-new graph and checkpointer connection, no LLM, same thread id.
         state = await start_or_resume("t1", None, _fake_runner(calls), db=db, resume={"approved": True})
         assert state["status"] == "completed" and calls[0].configs == revised["configs"]
+        assert "Sweep s1 finished" in state["report"]
+
+    asyncio.run(scenario())
+
+
+def test_firestore_checkpointer_resumes_after_cloud_run_instance_replacement():
+    class Snapshot:
+        def __init__(self, value):
+            self.value, self.exists = value, value is not None
+
+        def to_dict(self):
+            return self.value
+
+    class Document:
+        def __init__(self, store, key):
+            self.store, self.key = store, key
+
+        def get(self):
+            return Snapshot(self.store.get(self.key))
+
+        def set(self, value):
+            self.store[self.key] = value
+
+        def delete(self):
+            self.store.pop(self.key, None)
+
+    class Collection:
+        def __init__(self, store, name):
+            self.store, self.name = store, name
+
+        def document(self, key):
+            return Document(self.store, (self.name, key))
+
+    class Firestore:
+        def __init__(self):
+            self.store = {}
+
+        def collection(self, name):
+            return Collection(self.store, name)
+
+    calls, firestore = [], Firestore()
+
+    async def scenario():
+        first_instance = FirestoreSaver(firestore)
+        state = await start_or_resume("cloud-thread", FakeLLM([GOOD]), _fake_runner(calls),
+                                      inputs={"goal": "tune", "job": SMOKE.model_dump()},
+                                      checkpointer=first_instance)
+        assert state["__interrupt__"] and not calls
+
+        # New object has no process memory. It reconstructs the interrupt from the Firestore document.
+        replacement_instance = FirestoreSaver(firestore)
+        state = await start_or_resume("cloud-thread", None, _fake_runner(calls), resume={"approved": True},
+                                      checkpointer=replacement_instance)
+        assert state["status"] == "completed" and len(calls) == 1
         assert "Sweep s1 finished" in state["report"]
 
     asyncio.run(scenario())
