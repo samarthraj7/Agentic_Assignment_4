@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 import subprocess
 
 ROOT = Path(__file__).parent.parent
@@ -24,3 +25,52 @@ def test_hub_container_contains_every_runtime_package():
     dockerfile = (ROOT / "deploy/Dockerfile.hub").read_text()
     assert all(f"COPY {package} {package}" in dockerfile
                for package in ("shared", "hub", "coordinator", "cli", "jobs"))
+
+
+def test_redeploy_only_builds_head_and_updates_the_existing_image(tmp_path):
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    log = tmp_path / "gcloud.log"
+    gcloud = fake_bin / "gcloud"
+    gcloud.write_text(
+        "#!/usr/bin/env bash\n"
+        "printf '%s\\n' \"$*\" >> \"$GCLOUD_LOG\"\n"
+        "if [[ \"$*\" == *\"--format=value(status.url)\"* ]]; then\n"
+        "  printf '%s\\n' 'https://existing.example'\n"
+        "fi\n"
+    )
+    gcloud.chmod(0o755)
+    docker = fake_bin / "docker"
+    docker.write_text("#!/usr/bin/env bash\nexit 0\n")
+    docker.chmod(0o755)
+    env = os.environ | {
+        "PATH": f"{fake_bin}:{os.environ['PATH']}",
+        "GCLOUD_LOG": str(log),
+        "PROJECT_ID": "test-project",
+    }
+
+    completed = subprocess.run(
+        ["bash", str(ROOT / "deploy/cloudrun.sh"), "--redeploy"],
+        cwd=ROOT,
+        env=env,
+        check=True,
+        text=True,
+        capture_output=True,
+    )
+    calls = log.read_text()
+    assert "builds submit --project test-project --config deploy/cloudbuild.yaml" in calls
+    assert "run services update experimentmesh-hub" in calls
+    assert "--image us-west1-docker.pkg.dev/test-project/experimentmesh/hub:" in calls
+    assert "redeployed: https://existing.example" in completed.stdout
+    for forbidden in (
+        "services enable",
+        "firestore databases create",
+        "iam service-accounts create",
+        "secrets versions add",
+        "secrets create",
+        "run deploy",
+        "--set-env-vars",
+        "--set-secrets",
+        "--service-account",
+    ):
+        assert forbidden not in calls

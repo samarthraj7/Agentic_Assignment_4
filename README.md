@@ -228,6 +228,10 @@ PROJECT_ID=your-project ./deploy/cloudrun.sh --preflight
 export MESH_HUB_TOKEN='generate-a-long-random-value'
 # optional: export GEMINI_API_KEY='a-new-key-that-has-never-been-shared'
 PROJECT_ID=your-project ./deploy/cloudrun.sh
+
+# Later releases: build HEAD and update only the existing service image.
+# Existing secrets, Firestore, service account and service settings are preserved.
+PROJECT_ID=your-project ./deploy/cloudrun.sh --redeploy
 ```
 The public URL serves the dashboard and read APIs. Coordinator writes still require `MESH_HUB_TOKEN`. Never reuse a
 key pasted into chat. `MESH_GRAPH_CHECKPOINTER=firestore` makes a pending LangGraph approval survive instance
@@ -268,7 +272,7 @@ Rows marked *planned* are design commitments, not yet implemented.
 | Guardrail 4 | Node identity and auth | `shared/signing.py`, `hub/app.py` (L45-L66, L89-L118) | `verify`, `register`, `tunnel_ws` | `node_id = sha256(pubkey)`. Signed registration and run reports with replay protection. Challenge-response on the tunnel |
 | Adversarial Evals | Planner, log, rogue-node and malicious-job attacks | `evals/adversarial/attacks.py`, `evals/results/adversarial_logs.json`, `tests/test_evals.py` | `run_attacks` | Four local component/integration attacks currently record a 100% block rate. Final evidence still requires rerunning Gemini-facing cases and physical-node traces |
 | Evaluation Harness | Reproducible adversarial harness | `evals/harness.py`, `evals/results/adversarial_logs.json` | `run_adversarial`, `main` | `python -m evals.harness --suite adversarial` saves timestamped environment, traces, mitigations, sample size and block rate. Task/baseline performance benchmarks remain planned |
-| Deployment / Persistence | Docker Compose hub + SQLite; Cloud Run + Firestore | `deploy/docker-compose.yml`, `deploy/Dockerfile.hub`, `deploy/cloudrun.sh`, `deploy/cloudbuild.yaml`, `hub/ledger.py`, `coordinator/firestore_checkpoint.py`, `evals/cloudrun_redeploy.py`, `evals/results/cloudrun_redeploy.json`, `tests/test_cloudrun_evidence.py` | `make_ledger`, `FirestoreSaver` | Cloud Run revision `00002-5pk` is live with Firestore, Secret Manager, dedicated service account and max-instances=1. A real revision replacement restored and resumed a pending approval from Firestore; the committed trace contains no token |
+| Deployment / Persistence | Docker Compose hub + SQLite; Cloud Run + Firestore; configuration-preserving redeploy | `deploy/docker-compose.yml`, `deploy/Dockerfile.hub`, `deploy/cloudrun.sh`, `deploy/cloudbuild.yaml`, `hub/ledger.py`, `coordinator/firestore_checkpoint.py`, `evals/cloudrun_redeploy.py`, `evals/results/cloudrun_redeploy.json`, `tests/test_cloudrun_evidence.py`, `tests/test_deploy_config.py` | `make_ledger`, `FirestoreSaver`; `cloudrun.sh --redeploy` | `--redeploy` builds the current commit and updates only the existing service image, preserving secrets, Firestore, service account and service settings. The earlier live revision replacement restored and resumed a pending approval; its committed trace contains no token |
 
 ## Team
 - **Person 1 (brain and experience):**

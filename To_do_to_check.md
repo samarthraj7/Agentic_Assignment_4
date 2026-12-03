@@ -124,6 +124,7 @@ The only document kept current every week is the README's Capability-to-Code Map
 - [x] No in-process-only state used as the system of record on Cloud Run (live tunnels/tasks are transient)
 - [x] Single hub instance on Cloud Run (`max-instances=1`), enforced and documented
 - [x] `deploy/cloudrun.sh` and `deploy/cloudbuild.yaml` added with non-mutating preflight
+- [x] `deploy/cloudrun.sh --redeploy` updates only the existing service image and preserves its secrets, Firestore and service account (command-capture test; live redeploy awaits owner approval)
 - [x] Docker installed locally; `pytest` passes **with** the Docker tests (104 passed on 2026-12-02)
 - [x] `docker compose -f deploy/docker-compose.yml up` tested; hub and `/plan-jobs` responded on 2026-12-01
 - [x] `experimentmesh/torch-cpu:0.1` image built; Fashion-MNIST passed the sandbox and Guardian checks (`evals/results/fashion_mnist_smoke.json`)

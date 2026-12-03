@@ -4,6 +4,7 @@ set -euo pipefail
 # Deploy the public hub UI/API. Mutating endpoints still require MESH_HUB_TOKEN.
 # Usage:
 #   PROJECT_ID=my-project ./deploy/cloudrun.sh --preflight
+#   PROJECT_ID=my-project ./deploy/cloudrun.sh --redeploy
 #   PROJECT_ID=my-project MESH_HUB_TOKEN='long-random-value' ./deploy/cloudrun.sh
 
 PROJECT_ID="${PROJECT_ID:-$(gcloud config get-value project 2>/dev/null)}"
@@ -30,7 +31,26 @@ if [[ "$MODE" == "--preflight" ]]; then
   echo "preflight passed: authentication, project access, billing API, gcloud, and Docker are available"
   exit 0
 fi
-[[ "$MODE" == "deploy" ]] || fail "unknown argument $MODE (expected --preflight or no argument)"
+
+IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY/hub:$(git rev-parse --short HEAD)"
+
+if [[ "$MODE" == "--redeploy" ]]; then
+  # Deliberately update only the container image. Omitting configuration flags makes
+  # Cloud Run preserve the service account, environment, secrets and scaling policy.
+  gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" >/dev/null
+  gcloud artifacts repositories describe "$REPOSITORY" --project "$PROJECT_ID" \
+    --location "$REGION" >/dev/null
+  gcloud builds submit --project "$PROJECT_ID" --config deploy/cloudbuild.yaml \
+    --substitutions="_IMAGE=$IMAGE" .
+  gcloud run services update "$SERVICE" --project "$PROJECT_ID" --region "$REGION" \
+    --image "$IMAGE" --quiet
+  URL="$(gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" \
+    --format='value(status.url)')"
+  echo "redeployed: $URL"
+  exit 0
+fi
+
+[[ "$MODE" == "deploy" ]] || fail "unknown argument $MODE (expected --preflight, --redeploy, or no argument)"
 [[ -n "${MESH_HUB_TOKEN:-}" ]] || fail "set MESH_HUB_TOKEN to a long random value; it will be stored in Secret Manager"
 
 gcloud services enable --project "$PROJECT_ID" \
@@ -79,7 +99,6 @@ if [[ -n "${GEMINI_API_KEY:-}" ]]; then
   SECRETS="$SECRETS,GEMINI_API_KEY=$GEMINI_SECRET:latest"
 fi
 
-IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY/hub:$(git rev-parse --short HEAD)"
 gcloud builds submit --project "$PROJECT_ID" --config deploy/cloudbuild.yaml \
   --substitutions="_IMAGE=$IMAGE" .
 gcloud run deploy "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --image "$IMAGE" \
