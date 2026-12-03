@@ -47,3 +47,17 @@ def test_dashboard_is_responsive_and_accessible():
     assert 'aria-label="Experiment goal"' in APP_HTML
     assert 'aria-label="Built-in job"' in APP_HTML
     assert 'aria-label="Access key"' in APP_HTML
+
+
+def test_dashboard_uses_aero_inspired_dark_theme_tokens():
+    expected_css = (
+        "--bg:#090909",
+        "--accent:#06aed4",
+        "--text:#efeeec",
+        "--radius:4px",
+        'Satoshi,"Avenir Next",Inter',
+        "radial-gradient(circle at 45% 8%",
+        "backdrop-filter:blur(16px)",
+    )
+    assert all(token in APP_HTML for token in expected_css)
+    assert "prefers-color-scheme:dark" not in APP_HTML
