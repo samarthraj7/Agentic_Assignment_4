@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 300" font-family="system-ui,sans-serif" font-size="11">
+<rect width="640" height="300" fill="#fff"/>
+<text x="56" y="22" font-size="14" font-weight="600" fill="#1d2125">Configs finished when nodes crash / sleep / drop (%)</text>
+<line x1="56" x2="624" y1="246.0" y2="246.0" stroke="#e2e5e9"/>
+<text x="50" y="250.0" text-anchor="end" fill="#5f6b76">0%</text>
+<line x1="56" x2="624" y1="195.0" y2="195.0" stroke="#e2e5e9"/>
+<text x="50" y="199.0" text-anchor="end" fill="#5f6b76">28.7%</text>
+<line x1="56" x2="624" y1="144.0" y2="144.0" stroke="#e2e5e9"/>
+<text x="50" y="148.0" text-anchor="end" fill="#5f6b76">57.5%</text>
+<line x1="56" x2="624" y1="93.0" y2="93.0" stroke="#e2e5e9"/>
+<text x="50" y="97.0" text-anchor="end" fill="#5f6b76">86.2%</text>
+<line x1="56" x2="624" y1="42.0" y2="42.0" stroke="#e2e5e9"/>
+<text x="50" y="46.0" text-anchor="end" fill="#5f6b76">115%</text>
+<rect x="298.0" y="157.3" width="38.0" height="88.7" rx="2" fill="#b5651d"><title>round-robin: 50%</title></rect>
+<text x="317.0" y="153.3" text-anchor="middle" fill="#1d2125">50</text>
+<rect x="340.0" y="68.6" width="38.0" height="177.4" rx="2" fill="#2f5d62"><title>mesh: 100%</title></rect>
+<text x="359.0" y="64.6" text-anchor="middle" fill="#1d2125">100</text>
+<text x="340.0" y="262" text-anchor="middle" fill="#1d2125">configs completed</text>
+<rect x="56" y="278" width="10" height="10" fill="#b5651d"/><text x="70" y="287" fill="#5f6b76">round-robin</text>
+<rect x="186" y="278" width="10" height="10" fill="#2f5d62"/><text x="200" y="287" fill="#5f6b76">mesh</text>
+</svg>

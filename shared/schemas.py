@@ -1,6 +1,7 @@
 """Wire contracts shared by hub, node, and clients. Changing these is a cross-team decision."""
 from __future__ import annotations
 
+import math
 import re
 import time
 import uuid
@@ -212,3 +213,16 @@ class RunResult(BaseModel):
     artifacts: list[ArtifactInfo] = Field(default_factory=list)
     verification_notes: list[VerificationNote] = Field(default_factory=list)
     resource_usage: ResourceUsage | None = None
+
+
+def wire_safe(value):
+    """A2A data parts (protobuf Structs) and strict-JSON HTTP bodies cannot hold NaN/Infinity: send them as
+    "nan"/"inf" strings. Readers turn them back into floats, so a diverging (NaN) loss still reaches the
+    divergence monitor and the Guardian's metric check."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return repr(value)
+    if isinstance(value, dict):
+        return {k: wire_safe(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return [wire_safe(v) for v in value]
+    return value

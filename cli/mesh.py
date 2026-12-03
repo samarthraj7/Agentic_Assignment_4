@@ -87,6 +87,7 @@ async def submit(job: JobManifest, node_id: str, hub: str = HUB, on_event=print,
                 text = " ".join(p.text for p in st.message.parts if p.text) if st.HasField("message") else ""
                 if data and "metric" in data[0]:
                     m = data[0]["metric"]
+                    m["metrics"] = {k: float(v) for k, v in m["metrics"].items()}  # "nan"/"inf" arrive as strings
                     on_event(f"  step {int(m['step'])}: " + ", ".join(f"{k}={v:.4g}" for k, v in m["metrics"].items()))
                     if on_update:
                         await on_update({"type": "metric", "job_id": job.job_id,

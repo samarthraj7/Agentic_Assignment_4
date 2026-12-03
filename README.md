@@ -191,6 +191,21 @@ Doctor checks the Docker daemon, hub `/health` endpoint and clock skew, local gr
 configured Ollama service/model. CPU-only hardware and intentionally disabled Ollama are warnings; broken Docker,
 hub, clock, grant, or configured Ollama are failures.
 
+## Evaluate
+```bash
+colima start                                              # live suites need Docker
+.venv/bin/python -m evals.harness --suite full --runs 3   # ~15 min; writes evals/results/
+.venv/bin/python -m evals.harness --suite adversarial     # fast component-level attack traces
+```
+`full` starts throwaway meshes (a real hub plus real node daemons with simulated hardware profiles, A2A through
+the hub, every job in the Docker sandbox) and runs:
+- **benchmark** (`evals/benchmark.py`): smoke and Fashion-MNIST sweeps, one laptop vs round-robin vs
+  ExperimentMesh, interleaved, mean ± std: makespan, speedup, time to target, jobs on a busy owner's laptop;
+- **faults** (`evals/faults.py`): crash / sleep / drop-out recovery, verifier precision/recall against a rogue
+  node, Guardian precision/recall on 21 labelled good and planted-bad jobs;
+- **adversarial-live** (`evals/adversarial/live.py`): the six attacks with before/after traces;
+- a labelled token/cost estimate. Results: `evals/results/*.json`, `charts/*.svg`, `SUMMARY.md`.
+
 ## Design decisions (why this topology fits this problem)
 | Decision | Why |
 |---|---|
@@ -270,8 +285,9 @@ Rows marked *planned* are design commitments, not yet implemented.
 | Guardrail 8 | Owner kill switch | `node/daemon.py` (L134-L170), `node/a2a_server.py` (`stop_all` L184, pause check), `hub/app.py` (`node_control` L294), `cli/mesh.py` (`mesh pause/resume`), `hub/web.py` (Pause button), `tests/test_kill_switch.py` | `set_paused`, `handle_control`, `stop_all` | Local `mesh pause` works without the hub. The web Pause needs the owner token, checked by the hub **and** again by the node. Running containers are killed, new jobs refused, and the scheduler routes around the node |
 | Guardrail 5 | Signed A2A Agent Cards | `shared/card_trust.py` (L23-L39), `node/daemon.py` (L62-L63), `cli/mesh.py` (L54-L61), `tests/test_card_trust.py` | `sign_card`, `card_verifier` | Each node signs its card (A2A v1.0 `signatures`, JWS EdDSA, `kid` = node_id). Clients verify the card fetched through the relay. Unsigned, tampered (e.g. rewritten interface URL), or another node's card is refused, and so is a key that doesn't hash to the node_id |
 | Guardrail 4 | Node identity and auth | `shared/signing.py`, `hub/app.py` (L45-L66, L89-L118) | `verify`, `register`, `tunnel_ws` | `node_id = sha256(pubkey)`. Signed registration and run reports with replay protection. Challenge-response on the tunnel |
-| Adversarial Evals | Planner, log, rogue-node and malicious-job attacks | `evals/adversarial/attacks.py`, `evals/results/adversarial_logs.json`, `tests/test_evals.py` | `run_attacks` | Four local component/integration attacks currently record a 100% block rate. Final evidence still requires rerunning Gemini-facing cases and physical-node traces |
-| Evaluation Harness | Reproducible adversarial harness | `evals/harness.py`, `evals/results/adversarial_logs.json` | `run_adversarial`, `main` | `python -m evals.harness --suite adversarial` saves timestamped environment, traces, mitigations, sample size and block rate. Task/baseline performance benchmarks remain planned |
+| Adversarial Evals | Six attacks against the live system | `evals/adversarial/live.py`, `evals/adversarial/attacks.py`, `evals/results/adversarial_live.json`, `tests/test_evals.py` | `attack_1_repository_injection` … `attack_6_false_telemetry` | Repository-file injection, training-log injection, rogue node faking results, poisoned retrieved document, disguised exfiltration (plus a static-scan evasion stopped by the network-off sandbox), false telemetry. Each runs against a real hub and nodes with before/after traces; the Planner LLM is scripted to comply (worst case) and real Gemini is recorded when a key is set |
+| Evaluation Harness | Benchmark, fault injection, cost | `evals/harness.py`, `evals/live.py`, `evals/benchmark.py`, `evals/faults.py`, `evals/report.py`, `evals/results/` | `LiveMesh`, `benchmark.trial`, `recovery_trial`, `verifier_trial`, `guardian_eval`, `cost_estimate` | One command (`--suite full`) reproduces every number: three baselines × two workloads × 3 runs, recovery under crash/sleep/drop, verifier and Guardian precision/recall, SVG charts and `SUMMARY.md` |
+| Guardrail 9 | Telemetry plausibility | `coordinator/memory.py` (`implausible_claims`), `coordinator/scheduler.py`, `sim/profiles/liar-gpu.json`, `tests/test_evals.py` | `implausible_claims`, `choose_node` | A node claiming ≥1.5× the median hardware but measuring ≤0.5× the median throughput is excluded with an explicit reason after one observed sweep |
 | Deployment / Persistence | Docker Compose hub + SQLite; Cloud Run + Firestore; configuration-preserving redeploy | `deploy/docker-compose.yml`, `deploy/Dockerfile.hub`, `deploy/cloudrun.sh`, `deploy/cloudbuild.yaml`, `hub/ledger.py`, `coordinator/firestore_checkpoint.py`, `evals/cloudrun_redeploy.py`, `evals/results/cloudrun_redeploy.json`, `tests/test_cloudrun_evidence.py`, `tests/test_deploy_config.py` | `make_ledger`, `FirestoreSaver`; `cloudrun.sh --redeploy` | `--redeploy` builds the current commit and updates only the existing service image, preserving secrets, Firestore, service account and service settings. The earlier live revision replacement restored and resumed a pending approval; its committed trace contains no token |
 
 ## Team

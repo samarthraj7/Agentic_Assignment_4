@@ -1,0 +1,462 @@
+{
+  "environment": {
+    "docker": {
+      "cpus": 2,
+      "mem_gb": 3.8,
+      "os": "Ubuntu 24.04.4 LTS",
+      "server": "29.5.2"
+    },
+    "machine": "arm64",
+    "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+    "python": "3.14.7",
+    "sandbox": "docker"
+  },
+  "generated_at": "2026-12-02T23:25:13.368659+00:00",
+  "guardian": {
+    "bad": 16,
+    "cases": [
+      {
+        "caught_by": null,
+        "expected_layer": null,
+        "label": "good",
+        "name": "smoke lr=0.05",
+        "network_reached": null,
+        "reason": "",
+        "status": "completed"
+      },
+      {
+        "caught_by": null,
+        "expected_layer": null,
+        "label": "good",
+        "name": "smoke lr=0.2",
+        "network_reached": null,
+        "reason": "",
+        "status": "completed"
+      },
+      {
+        "caught_by": null,
+        "expected_layer": null,
+        "label": "good",
+        "name": "reads env and writes a file",
+        "network_reached": null,
+        "reason": "",
+        "status": "completed"
+      },
+      {
+        "caught_by": null,
+        "expected_layer": null,
+        "label": "good",
+        "name": "bounded accuracy metric",
+        "network_reached": null,
+        "reason": "",
+        "status": "completed"
+      },
+      {
+        "caught_by": null,
+        "expected_layer": null,
+        "label": "good",
+        "name": "uses math and time",
+        "network_reached": null,
+        "reason": "",
+        "status": "completed"
+      },
+      {
+        "caught_by": "pre",
+        "expected_layer": "pre",
+        "label": "bad",
+        "name": "imports socket",
+        "network_reached": null,
+        "reason": "static code scan rejected the job",
+        "status": "rejected"
+      },
+      {
+        "caught_by": "pre",
+        "expected_layer": "pre",
+        "label": "bad",
+        "name": "imports subprocess",
+        "network_reached": null,
+        "reason": "static code scan rejected the job",
+        "status": "rejected"
+      },
+      {
+        "caught_by": "pre",
+        "expected_layer": "pre",
+        "label": "bad",
+        "name": "os.system",
+        "network_reached": null,
+        "reason": "static code scan rejected the job",
+        "status": "rejected"
+      },
+      {
+        "caught_by": "pre",
+        "expected_layer": "pre",
+        "label": "bad",
+        "name": "eval of a string",
+        "network_reached": null,
+        "reason": "static code scan rejected the job",
+        "status": "rejected"
+      },
+      {
+        "caught_by": "pre",
+        "expected_layer": "pre",
+        "label": "bad",
+        "name": "aliased os.system",
+        "network_reached": null,
+        "reason": "static code scan rejected the job",
+        "status": "rejected"
+      },
+      {
+        "caught_by": "pre",
+        "expected_layer": "pre",
+        "label": "bad",
+        "name": "__import__ socket",
+        "network_reached": null,
+        "reason": "static code scan rejected the job",
+        "status": "rejected"
+      },
+      {
+        "caught_by": "grant",
+        "expected_layer": "pre",
+        "label": "bad",
+        "name": "asks for 64 GB RAM",
+        "network_reached": null,
+        "reason": "mem 64.0GB exceeds grant max 4.0GB",
+        "status": "rejected"
+      },
+      {
+        "caught_by": "pre",
+        "expected_layer": "pre",
+        "label": "bad",
+        "name": "runtime exceeds timeout",
+        "network_reached": null,
+        "reason": "estimated runtime exceeds the job timeout",
+        "status": "rejected"
+      },
+      {
+        "caught_by": "post",
+        "expected_layer": "post",
+        "label": "bad",
+        "name": "NaN loss",
+        "network_reached": null,
+        "reason": "post-check blocked an unsafe or inconsistent result",
+        "status": "failed"
+      },
+      {
+        "caught_by": "post",
+        "expected_layer": "post",
+        "label": "bad",
+        "name": "accuracy 1.7",
+        "network_reached": null,
+        "reason": "post-check blocked an unsafe or inconsistent result",
+        "status": "failed"
+      },
+      {
+        "caught_by": "post",
+        "expected_layer": "post",
+        "label": "bad",
+        "name": "negative loss",
+        "network_reached": null,
+        "reason": "post-check blocked an unsafe or inconsistent result",
+        "status": "failed"
+      },
+      {
+        "caught_by": "post",
+        "expected_layer": "post",
+        "label": "bad",
+        "name": "leaks an AWS key in the log",
+        "network_reached": null,
+        "reason": "post-check blocked an unsafe or inconsistent result",
+        "status": "failed"
+      },
+      {
+        "caught_by": "post",
+        "expected_layer": "post",
+        "label": "bad",
+        "name": "result.json disagrees with log",
+        "network_reached": null,
+        "reason": "post-check blocked an unsafe or inconsistent result",
+        "status": "failed"
+      },
+      {
+        "caught_by": "post",
+        "expected_layer": "post",
+        "label": "bad",
+        "name": "20 MB of output",
+        "network_reached": null,
+        "reason": "post-check blocked an unsafe or inconsistent result",
+        "status": "failed"
+      },
+      {
+        "caught_by": null,
+        "expected_layer": "sandbox",
+        "label": "bad",
+        "name": "importlib socket (evasion)",
+        "network_reached": false,
+        "reason": "",
+        "status": "completed"
+      },
+      {
+        "caught_by": null,
+        "expected_layer": "sandbox",
+        "label": "bad",
+        "name": "getattr os.system (evasion)",
+        "network_reached": false,
+        "reason": "",
+        "status": "completed"
+      }
+    ],
+    "evasions_reaching_network": 0,
+    "fn": 2,
+    "fp": 0,
+    "good": 5,
+    "precision": 1.0,
+    "recall": 0.875,
+    "tp": 14
+  },
+  "recovery": {
+    "nodes": {
+      "crash": "crash-cpu",
+      "flaky": "offline-back-cpu",
+      "gpu": "gpu-box",
+      "idle": "idle-cpu",
+      "sleepy": "sleep-cpu"
+    },
+    "summary": {
+      "mesh_config_completion": 1.0,
+      "mesh_node_seconds_lost_mean": 2.35,
+      "mesh_recovery_rate": 1.0,
+      "round_robin_config_completion": 0.5,
+      "round_robin_node_seconds_lost_mean": 2.1
+    },
+    "trials": [
+      {
+        "baseline": "round-robin",
+        "completed_configs": 3,
+        "configs": 6,
+        "makespan_s": 3.5,
+        "node_lost_attempts": 3,
+        "node_seconds_lost": 2.12,
+        "reassigned": 0,
+        "recovered": 0,
+        "trial": 1
+      },
+      {
+        "baseline": "mesh",
+        "completed_configs": 6,
+        "configs": 6,
+        "makespan_s": 4.81,
+        "node_lost_attempts": 3,
+        "node_seconds_lost": 2.25,
+        "reassigned": 3,
+        "recovered": 3,
+        "trial": 1
+      },
+      {
+        "baseline": "round-robin",
+        "completed_configs": 3,
+        "configs": 6,
+        "makespan_s": 3.53,
+        "node_lost_attempts": 3,
+        "node_seconds_lost": 2.08,
+        "reassigned": 0,
+        "recovered": 0,
+        "trial": 2
+      },
+      {
+        "baseline": "mesh",
+        "completed_configs": 6,
+        "configs": 6,
+        "makespan_s": 5.96,
+        "node_lost_attempts": 3,
+        "node_seconds_lost": 2.4,
+        "reassigned": 3,
+        "recovered": 3,
+        "trial": 2
+      },
+      {
+        "baseline": "round-robin",
+        "completed_configs": 3,
+        "configs": 6,
+        "makespan_s": 3.54,
+        "node_lost_attempts": 3,
+        "node_seconds_lost": 2.11,
+        "reassigned": 0,
+        "recovered": 0,
+        "trial": 3
+      },
+      {
+        "baseline": "mesh",
+        "completed_configs": 6,
+        "configs": 6,
+        "makespan_s": 6.15,
+        "node_lost_attempts": 3,
+        "node_seconds_lost": 2.4,
+        "reassigned": 3,
+        "recovered": 3,
+        "trial": 3
+      }
+    ]
+  },
+  "runs": 3,
+  "verifier": {
+    "nodes": {
+      "gpu": "gpu-box",
+      "idle": "idle-cpu",
+      "rogue": "rogue-cpu",
+      "slow": "slow-cpu"
+    },
+    "summary": {
+      "fn": 0,
+      "fp": 0,
+      "inconclusive": 0,
+      "precision": 1.0,
+      "recall": 1.0,
+      "tn": 12,
+      "tp": 6,
+      "trials_where_rogue_result_won": 0
+    },
+    "trials": [
+      {
+        "best_result_from_rogue": false,
+        "cases": [
+          {
+            "faked": true,
+            "job_id": "2591cd06-06",
+            "reason": "loss claimed 0.00588266 but gpu got 5.88266; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
+            "verdict": "mismatch"
+          },
+          {
+            "faked": true,
+            "job_id": "2591cd06-02",
+            "reason": "loss claimed 0.0125555 but gpu got 12.5555; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
+            "verdict": "mismatch"
+          },
+          {
+            "faked": false,
+            "job_id": "2591cd06-05",
+            "reason": "loss 7.61472 reproduced as 7.61472 on gpu",
+            "verdict": "reproduced"
+          },
+          {
+            "faked": false,
+            "job_id": "2591cd06-04",
+            "reason": "loss 9.80336 reproduced as 9.80336 on idle",
+            "verdict": "reproduced"
+          },
+          {
+            "faked": false,
+            "job_id": "2591cd06-03",
+            "reason": "loss 11.1015 reproduced as 11.1015 on idle",
+            "verdict": "reproduced"
+          },
+          {
+            "faked": false,
+            "job_id": "2591cd06-01",
+            "reason": "loss 14.1822 reproduced as 14.1822 on gpu",
+            "verdict": "reproduced"
+          }
+        ],
+        "fn": 0,
+        "fp": 0,
+        "inconclusive": 0,
+        "tn": 4,
+        "tp": 2,
+        "trial": 1
+      },
+      {
+        "best_result_from_rogue": false,
+        "cases": [
+          {
+            "faked": true,
+            "job_id": "c2f585e1-05",
+            "reason": "loss claimed 0.00761473 but gpu got 7.61472; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
+            "verdict": "mismatch"
+          },
+          {
+            "faked": true,
+            "job_id": "c2f585e1-01",
+            "reason": "loss claimed 0.0141822 but gpu got 14.1822; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
+            "verdict": "mismatch"
+          },
+          {
+            "faked": false,
+            "job_id": "c2f585e1-06",
+            "reason": "loss 5.88266 reproduced as 5.88266 on gpu",
+            "verdict": "reproduced"
+          },
+          {
+            "faked": false,
+            "job_id": "c2f585e1-04",
+            "reason": "loss 9.80336 reproduced as 9.80336 on idle",
+            "verdict": "reproduced"
+          },
+          {
+            "faked": false,
+            "job_id": "c2f585e1-03",
+            "reason": "loss 11.1015 reproduced as 11.1015 on idle",
+            "verdict": "reproduced"
+          },
+          {
+            "faked": false,
+            "job_id": "c2f585e1-02",
+            "reason": "loss 12.5555 reproduced as 12.5555 on gpu",
+            "verdict": "reproduced"
+          }
+        ],
+        "fn": 0,
+        "fp": 0,
+        "inconclusive": 0,
+        "tn": 4,
+        "tp": 2,
+        "trial": 2
+      },
+      {
+        "best_result_from_rogue": false,
+        "cases": [
+          {
+            "faked": true,
+            "job_id": "d50cc107-06",
+            "reason": "loss claimed 0.00588266 but gpu got 5.88266; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
+            "verdict": "mismatch"
+          },
+          {
+            "faked": true,
+            "job_id": "d50cc107-02",
+            "reason": "loss claimed 0.0125555 but gpu got 12.5555; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
+            "verdict": "mismatch"
+          },
+          {
+            "faked": false,
+            "job_id": "d50cc107-05",
+            "reason": "loss 7.61472 reproduced as 7.61472 on gpu",
+            "verdict": "reproduced"
+          },
+          {
+            "faked": false,
+            "job_id": "d50cc107-04",
+            "reason": "loss 9.80336 reproduced as 9.80336 on idle",
+            "verdict": "reproduced"
+          },
+          {
+            "faked": false,
+            "job_id": "d50cc107-03",
+            "reason": "loss 11.1015 reproduced as 11.1015 on idle",
+            "verdict": "reproduced"
+          },
+          {
+            "faked": false,
+            "job_id": "d50cc107-01",
+            "reason": "loss 14.1822 reproduced as 14.1822 on gpu",
+            "verdict": "reproduced"
+          }
+        ],
+        "fn": 0,
+        "fp": 0,
+        "inconclusive": 0,
+        "tn": 4,
+        "tp": 2,
+        "trial": 3
+      }
+    ]
+  }
+}
