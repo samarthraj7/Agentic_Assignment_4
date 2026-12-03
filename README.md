@@ -254,9 +254,10 @@ replacement; `tests/test_planner_graph.py` verifies resume through a brand-new s
 
 Verified deployment (December 1–2, 2026):
 [`experimentmesh-hub`](https://experimentmesh-hub-lhja6z4s2q-uw.a.run.app) revision
-`experimentmesh-hub-00002-5pk` is ready in `us-west1`. `/health` reports `FirestoreLedger`, the Mesh Chat job catalog
-is available, max instances is 1, and unauthenticated plan creation returns HTTP 401. A plan paused on revision
-`00001-6ws` was restored as `awaiting-approval` on `00002-5pk`, approved, and completed its LangGraph workflow;
+`experimentmesh-hub-00015-d6x` serves image `hub:1c01774` in `us-west1`. `/health` reports `FirestoreLedger`, and the
+redesigned dashboard serves Mesh Chat and My computers. The configuration-preserving `--redeploy` path built the
+current commit and changed only the service image. An earlier plan paused on revision `00001-6ws` was restored as
+`awaiting-approval` on `00002-5pk`, approved, and completed its LangGraph workflow;
 the secret-free trace is in `evals/results/cloudrun_redeploy.json` (the sweep outcome itself was expectedly `failed`
 because no compute nodes were online during this persistence-only test).
 
@@ -288,7 +289,7 @@ Rows marked *planned* are design commitments, not yet implemented.
 | Adversarial Evals | Six attacks against the live system | `evals/adversarial/live.py`, `evals/adversarial/attacks.py`, `evals/results/adversarial_live.json`, `tests/test_evals.py` | `attack_1_repository_injection` … `attack_6_false_telemetry` | Repository-file injection, training-log injection, rogue node faking results, poisoned retrieved document, disguised exfiltration (plus a static-scan evasion stopped by the network-off sandbox), false telemetry. Each runs against a real hub and nodes with before/after traces; the Planner LLM is scripted to comply (worst case) and real Gemini is recorded when a key is set |
 | Evaluation Harness | Benchmark, fault injection, cost | `evals/harness.py`, `evals/live.py`, `evals/benchmark.py`, `evals/faults.py`, `evals/report.py`, `evals/results/` | `LiveMesh`, `benchmark.trial`, `recovery_trial`, `verifier_trial`, `guardian_eval`, `cost_estimate` | One command (`--suite full`) reproduces every number: three baselines × two workloads × 3 runs, recovery under crash/sleep/drop, verifier and Guardian precision/recall, SVG charts and `SUMMARY.md` |
 | Guardrail 9 | Telemetry plausibility | `coordinator/memory.py` (`implausible_claims`), `coordinator/scheduler.py`, `sim/profiles/liar-gpu.json`, `tests/test_evals.py` | `implausible_claims`, `choose_node` | A node claiming ≥1.5× the median hardware but measuring ≤0.5× the median throughput is excluded with an explicit reason after one observed sweep |
-| Deployment / Persistence | Docker Compose hub + SQLite; Cloud Run + Firestore; configuration-preserving redeploy | `deploy/docker-compose.yml`, `deploy/Dockerfile.hub`, `deploy/cloudrun.sh`, `deploy/cloudbuild.yaml`, `hub/ledger.py`, `coordinator/firestore_checkpoint.py`, `evals/cloudrun_redeploy.py`, `evals/results/cloudrun_redeploy.json`, `tests/test_cloudrun_evidence.py`, `tests/test_deploy_config.py` | `make_ledger`, `FirestoreSaver`; `cloudrun.sh --redeploy` | `--redeploy` builds the current commit and updates only the existing service image, preserving secrets, Firestore, service account and service settings. The earlier live revision replacement restored and resumed a pending approval; its committed trace contains no token |
+| Deployment / Persistence | Docker Compose hub + SQLite; Cloud Run + Firestore; configuration-preserving redeploy | `deploy/docker-compose.yml`, `deploy/Dockerfile.hub`, `deploy/cloudrun.sh`, `deploy/cloudbuild.yaml`, `hub/ledger.py`, `coordinator/firestore_checkpoint.py`, `evals/cloudrun_redeploy.py`, `evals/results/cloudrun_redeploy.json`, `tests/test_cloudrun_evidence.py`, `tests/test_deploy_config.py` | `make_ledger`, `FirestoreSaver`; `cloudrun.sh --redeploy` | `--redeploy` builds the current commit and updates only the existing service image, preserving secrets, Firestore, service account and service settings. Revision `00015-d6x` passed live health and dashboard checks; the earlier persistence trace contains no token |
 
 ## Team
 - **Person 1 (brain and experience):**
