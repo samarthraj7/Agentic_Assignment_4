@@ -228,9 +228,9 @@ main{padding:22px 14px 48px}.page-head h1{font-size:28px}.page-head p{margin-lef
   <div class="card"><div class="card-head"><h2>Add a computer</h2></div><div class="card-body">
     <ol class="how"><li>Install Docker and clone the repository, then <code>pip install -e .</code></li>
       <li>Check the machine is ready:</li></ol>
-    <div class="cmd" data-cmd>mesh doctor --hub <span class="hub-url"></span></div>
+    <div class="cmd" data-cmd>HUB_URL=<span class="hub-url"></span> .venv/bin/python -m cli.mesh doctor</div>
     <ol class="how" start="3"><li>Start the node (it connects out to the hub, no open ports needed):</li></ol>
-    <div class="cmd" data-cmd>HUB_URL=<span class="hub-url"></span> NODE_NAME=your-name python -m node.daemon</div>
+    <div class="cmd" data-cmd>HUB_URL=<span class="hub-url"></span> NODE_NAME=your-name .venv/bin/python -m node.daemon</div>
     <p class="hint">Limits for what others may run live in <code>~/.experimentmesh/grant.json</code> on that computer.</p>
   </div></div>
   <div class="card"><div class="card-head"><h2>Connect Claude Code</h2><span class="status">MCP server</span></div><div class="card-body">
