@@ -189,3 +189,37 @@ def test_kill_switch_stops_fake_agent_process(tmp_path, monkeypatch):
     finally:
         timer.cancel()
     assert run.exit_code == 130 and time.monotonic() - started < 5
+
+
+def test_independent_check_runs_pytest_in_the_offline_sandbox():
+    import pytest
+    from node.coding import runner
+    from node.executor import sandbox
+    if not sandbox.docker_available():
+        pytest.skip("Docker not available")
+    import docker
+    try:
+        docker.from_env().images.get(runner.PYTEST_IMAGE)
+    except docker.errors.ImageNotFound:
+        pytest.skip(f"build {runner.PYTEST_IMAGE} first (jobs/Dockerfile.pytest)")
+    import shutil
+    import uuid
+    # Real workspaces live under ~/.experimentmesh; colima only shares the home folder with Docker.
+    ws = Path.home() / ".experimentmesh" / "test-workspaces" / uuid.uuid4().hex[:8]
+    ws.mkdir(parents=True)
+    try:
+        (ws / "test_ok.py").write_text("def test_ok():\n    assert 1 + 1 == 2\n")
+        passed, output = runner._docker_test(["python", "-m", "pytest", "-q"], ws, 120)
+        assert passed, output
+        (ws / "test_bad.py").write_text("def test_bad():\n    assert False\n")
+        assert runner._docker_test(["pytest", "-q"], ws, 120)[0] is False
+    finally:
+        shutil.rmtree(ws, ignore_errors=True)
+
+
+def test_local_check_uses_this_nodes_python():
+    import sys
+    from node.coding.runner import _local_command
+    assert _local_command(["python", "-m", "pytest"])[0] == sys.executable
+    assert _local_command(["pytest", "-q"]) == [sys.executable, "-m", "pytest", "-q"]
+    assert _local_command(["npm", "test"]) == ["npm", "test"]

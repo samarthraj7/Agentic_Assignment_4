@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import subprocess
+import sys
 import threading
 from pathlib import Path
 
@@ -13,17 +14,33 @@ from shared.schemas import CodingResult, CodingTask, Grant
 MAX_TEST_OUTPUT = 32_000
 
 
+def _local_command(command: list[str]) -> list[str]:
+    """`python`/`pytest` on PATH may be a system Python without pytest (Homebrew's, on a Mac); use this node's own
+    interpreter, which ships with pytest.
+    ponytail: Python projects with their own dependencies need a per-project venv; add it when a demo needs one."""
+    if command and command[0] in ("python", "python3"):
+        return [sys.executable, *command[1:]]
+    if command and command[0] == "pytest":
+        return [sys.executable, "-m", "pytest", *command[1:]]
+    return command
+
+
 def _test(command: list[str], cwd: Path, timeout_s: int) -> tuple[bool, str]:
     try:
-        result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=timeout_s, check=False)
+        result = subprocess.run(_local_command(command), cwd=cwd, capture_output=True, text=True,
+                                timeout=timeout_s, check=False)
         output = ((result.stdout or "") + (result.stderr or ""))[-MAX_TEST_OUTPUT:]
         return result.returncode == 0, output
     except (OSError, subprocess.TimeoutExpired) as exc:
         return False, f"{type(exc).__name__}: {exc}"[:MAX_TEST_OUTPUT]
 
 
+PYTEST_IMAGE = "experimentmesh/pytest:0.1"  # build: docker build -f jobs/Dockerfile.pytest -t experimentmesh/pytest:0.1 jobs
+
+
 def _docker_test(command: list[str], cwd: Path, timeout_s: int) -> tuple[bool, str]:
-    images = {"pytest": "python:3.12-slim", "python": "python:3.12-slim",
+    # python:3.12-slim has no pytest and the container has no network to install it: use an image that does.
+    images = {"pytest": PYTEST_IMAGE, "python": PYTEST_IMAGE, "python3": PYTEST_IMAGE,
               "npm": "node:22-slim", "go": "golang:1.24", "cargo": "rust:1.85-slim"}
     actual = ["python", "-m", "pytest", *command[1:]] if command[0] == "pytest" else command
     try:
@@ -31,6 +48,8 @@ def _docker_test(command: list[str], cwd: Path, timeout_s: int) -> tuple[bool, s
         container = docker.from_env().containers.run(
             images[command[0]], actual, detach=True, network_mode="none", read_only=True,
             volumes={str(cwd): {"bind": "/workspace", "mode": "ro"}}, working_dir="/workspace",
+            tmpfs={"/tmp": "rw,size=64m"},  # read-only root: pytest needs a writable temp dir
+            environment={"PYTHONDONTWRITEBYTECODE": "1", "PYTEST_ADDOPTS": "-p no:cacheprovider"},
             user="65534:65534", cap_drop=["ALL"], security_opt=["no-new-privileges"],
             mem_limit="1g", nano_cpus=1_000_000_000,
         )

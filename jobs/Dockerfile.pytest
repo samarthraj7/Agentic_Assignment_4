@@ -1,0 +1,4 @@
+# Image for coding mode's independent final check of Python projects (runs with network disabled).
+# Build: docker build -f jobs/Dockerfile.pytest -t experimentmesh/pytest:0.1 jobs
+FROM python:3.12-slim
+RUN pip install --no-cache-dir pytest==9.2.0

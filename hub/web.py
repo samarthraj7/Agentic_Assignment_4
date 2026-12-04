@@ -345,10 +345,11 @@ padding:22px;width:min(440px,calc(100vw - 32px))}.key-dialog::backdrop{backgroun
   </div></div>
   <div class="card"><div class="card-head"><h2>Step 5 · Connect a coding agent</h2></div><div class="card-body">
     <p>On each laptop, check the installed agent, connect it locally, then test the connection before starting Coding mode.</p>
-    <div class="cmd" data-cmd>.venv/bin/mesh agent check</div>
-    <div class="cmd" data-cmd>.venv/bin/mesh agent connect claude-code</div>
-    <div class="cmd" data-cmd>.venv/bin/mesh agent test claude-code</div>
-    <p class="hint">Use <code>codex</code> instead of <code>claude-code</code> on a laptop that runs Codex.</p>
+    <div class="cmd" data-cmd>.venv/bin/python -m cli.mesh agent check</div>
+    <div class="cmd" data-cmd>claude auth login</div>
+    <div class="cmd" data-cmd>.venv/bin/python -m cli.mesh agent connect claude-code --repo samarthraj7/Agentic_project_test_1</div>
+    <div class="cmd" data-cmd>.venv/bin/python -m cli.mesh agent test claude-code</div>
+    <p class="hint">Use <code>codex</code> instead of <code>claude-code</code> on a laptop that runs Codex (sign in with <code>codex login</code>). Final checks of Python projects need <code>docker build -f jobs/Dockerfile.pytest -t experimentmesh/pytest:0.1 jobs</code> once per laptop.</p>
   </div></div>
 </section>
 </main></div>
