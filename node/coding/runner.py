@@ -20,6 +20,26 @@ def _test(command: list[str], cwd: Path, timeout_s: int) -> tuple[bool, str]:
         return False, f"{type(exc).__name__}: {exc}"[:MAX_TEST_OUTPUT]
 
 
+def _docker_test(command: list[str], cwd: Path, timeout_s: int) -> tuple[bool, str]:
+    images = {"pytest": "python:3.12-slim", "python": "python:3.12-slim",
+              "npm": "node:22-slim", "go": "golang:1.24", "cargo": "rust:1.85-slim"}
+    actual = ["python", "-m", "pytest", *command[1:]] if command[0] == "pytest" else command
+    try:
+        import docker
+        container = docker.from_env().containers.run(
+            images[command[0]], actual, detach=True, network_mode="none", read_only=True,
+            volumes={str(cwd): {"bind": "/workspace", "mode": "ro"}}, working_dir="/workspace",
+            user="65534:65534", cap_drop=["ALL"], security_opt=["no-new-privileges"],
+            mem_limit="1g", nano_cpus=1_000_000_000,
+        )
+        result = container.wait(timeout=timeout_s)
+        output = container.logs(stdout=True, stderr=True).decode("utf-8", errors="replace")[-MAX_TEST_OUTPUT:]
+        container.remove(force=True)
+        return int(result.get("StatusCode", 1)) == 0, output
+    except Exception as exc:
+        return False, f"Docker verification failed: {type(exc).__name__}: {exc}"[:MAX_TEST_OUTPUT]
+
+
 def execute_coding_task(task: CodingTask, node_id: str, grant: Grant, workspaces: WorkspaceManager,
                         agent_runner=run_agent) -> CodingResult:
     branch = task.base_branch if task.setup_task else task.run_branch
@@ -37,6 +57,12 @@ def execute_coding_task(task: CodingTask, node_id: str, grant: Grant, workspaces
         workspace = workspaces.prepare(task)
     except WorkspaceError as exc:
         return CodingResult(**base, status="failed", reason=f"workspace preparation failed: {exc}")
+
+    if task.verification_only:
+        passed, output = _docker_test(task.acceptance_command, workspace, min(task.timeout_s, 600))
+        return CodingResult(**base, status="completed" if passed else "failed",
+                            commit_sha=task.expected_sha or "", test_passed=passed, test_output=output,
+                            attempts=0, reason="" if passed else "independent Docker check failed")
 
     prompt = (f"Task {task.task_index + 1}/{task.total_tasks}: {task.title}\n{task.instructions}\n"
               f"You may change only: {', '.join(task.allowed_files) if task.allowed_files else 'files needed for the task'}.\n"

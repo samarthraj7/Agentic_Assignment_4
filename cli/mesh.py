@@ -22,7 +22,7 @@ from a2a.helpers.proto_helpers import get_data_parts, new_data_part
 from a2a.types import CancelTaskRequest, Message, Role, SendMessageRequest, TaskState
 
 from shared.card_trust import card_verifier
-from shared.schemas import JobManifest, TaskProfile
+from shared.schemas import CodingResult, CodingTask, JobManifest, TaskProfile
 
 HUB = os.environ.get("HUB_URL", "http://127.0.0.1:8080").rstrip("/")
 
@@ -121,6 +121,41 @@ async def submit(job: JobManifest, node_id: str, hub: str = HUB, on_event=print,
                     await on_update({"type": "result", "job_id": job.job_id,
                                      "node_id": node_id, "run": result})
         return result
+
+
+async def submit_coding(task: CodingTask, node_id: str, hub: str = HUB, on_event=print,
+                        on_update: UpdateFn | None = None) -> CodingResult:
+    """Send a CodingTask through the same signed-card A2A relay used by ML jobs."""
+    async with httpx.AsyncClient(timeout=None, headers=hub_headers()) as h:
+        nodes = (await h.get(f"{hub}/nodes")).json()
+        pub = next((n["public_key"] for n in nodes if n["node_id"] == node_id), None)
+        if pub is None:
+            raise LookupError(f"node {node_id} is not registered")
+        client = await create_client(f"{hub}/nodes/{node_id}", client_config=ClientConfig(httpx_client=h),
+                                     signature_verifier=card_verifier(node_id, pub))
+        req = SendMessageRequest(message=Message(message_id=uuid.uuid4().hex, role=Role.ROLE_USER,
+                                                 parts=[new_data_part(task.model_dump())]))
+        result = None
+        async for ev in client.send_message(req):
+            if ev.HasField("status_update"):
+                status = ev.status_update.status
+                text = " ".join(part.text for part in status.message.parts if part.text) if status.HasField("message") else ""
+                if text:
+                    on_event(text)
+                data = get_data_parts(status.message.parts) if status.HasField("message") else []
+                if data and data[0].get("kind") == "coding-result":
+                    result = data[0]
+            elif ev.HasField("artifact_update"):
+                data = get_data_parts(ev.artifact_update.artifact.parts)
+                if data:
+                    result = data[0]
+            if on_update and result:
+                await on_update({"type": "coding-result", **result})
+        if not result:
+            return CodingResult(task_id=task.task_id, plan_id=task.plan_id, node_id=node_id,
+                                agent=task.agent, status="failed", branch=task.run_branch,
+                                expected_sha=task.expected_sha, reason="A2A stream ended without a CodingResult")
+        return CodingResult.model_validate(result)
 
 
 def _nodes_summary(nodes: list[dict]) -> str:

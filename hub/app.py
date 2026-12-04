@@ -33,6 +33,7 @@ from shared.signing import node_id_for, verify
 MAX_CLOCK_SKEW_S = 120
 HOP_HEADERS = {"host", "content-length", "connection", "transfer-encoding", "keep-alive", "upgrade", "authorization"}
 SWEEP_EVENT_TYPES = {"sweep-start", "assignment", "status", "metric", "correction", "result", "verification", "sweep-complete"}
+CODING_EVENT_TYPES = {"coding-assignment", "coding-result", "coding-reassign", "coding-verification", "coding-complete"}
 
 
 class Tunnel:
@@ -252,6 +253,62 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
     @app.get("/runs")
     async def runs(limit: int = 50):
         return app.state.ledger.list_runs(limit)
+
+    def _coding_key(plan_id: str) -> str:
+        return f"coding:{plan_id}"
+
+    @app.get("/coding-runs")
+    async def coding_runs(limit: int = 25):
+        return [item for item in app.state.ledger.list_sweeps(100)
+                if item.get("kind") == "coding"][:min(max(limit, 1), 100)]
+
+    @app.get("/coding-runs/{plan_id}")
+    async def coding_run(plan_id: str):
+        record = app.state.ledger.get_sweep(_coding_key(plan_id))
+        if not record:
+            raise HTTPException(404, "unknown coding run")
+        return record
+
+    @app.post("/coding-runs/{plan_id}")
+    async def save_coding_run(plan_id: str, body: dict, request: Request):
+        auth.check(request)
+        limiter.hit(request, "sweep-write")
+        if not plan_id or len(plan_id) > 64 or body.get("plan_id") not in (None, plan_id):
+            raise HTTPException(422, "invalid coding plan id")
+        if body.get("status") not in ("running", "completed", "failed", "needs-human"):
+            raise HTTPException(422, "invalid coding run status")
+        key = _coding_key(plan_id)
+        existing = app.state.ledger.get_sweep(key) or {}
+        record = {**existing, **body, "sweep_id": key, "plan_id": plan_id,
+                  "kind": "coding", "updated_at": time.time()}
+        record.setdefault("created_at", record["updated_at"])
+        app.state.ledger.upsert_sweep(key, record)
+        if not existing:
+            audit.append("coding.create", f"coordinator@{client_ip(request)}", plan_id=plan_id,
+                         repo=record.get("repo"))
+        return record
+
+    @app.post("/coding-runs/{plan_id}/events")
+    async def add_coding_event(plan_id: str, body: dict, request: Request):
+        auth.check(request)
+        limiter.hit(request, "sweep-write")
+        key = _coding_key(plan_id)
+        if not app.state.ledger.get_sweep(key):
+            raise HTTPException(404, "unknown coding run")
+        if body.get("type") not in CODING_EVENT_TYPES:
+            raise HTTPException(422, "invalid coding event type")
+        stored = app.state.ledger.add_sweep_event(key, {**body, "plan_id": plan_id})
+        audit.append(body["type"], f"coordinator@{client_ip(request)}",
+                     node_id=str(body.get("node_id", "")), plan_id=plan_id,
+                     task_id=body.get("task_id"), commit_sha=body.get("commit_sha"))
+        return stored
+
+    @app.get("/coding-runs/{plan_id}/events")
+    async def coding_events(plan_id: str, after: int = 0, limit: int = 5000):
+        key = _coding_key(plan_id)
+        if not app.state.ledger.get_sweep(key):
+            raise HTTPException(404, "unknown coding run")
+        return app.state.ledger.list_sweep_events(key, after, min(max(limit, 1), 5000))
 
     @app.post("/sweeps/{sweep_id}")
     async def save_sweep(sweep_id: str, body: dict, request: Request):

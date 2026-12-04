@@ -132,6 +132,7 @@ class CodingTask(BaseModel):
     setup_task: bool = False
     timeout_s: int = Field(default=900, ge=30, le=3600)
     max_budget_usd: float = Field(default=2.0, gt=0, le=10)
+    verification_only: bool = False
 
     @field_validator("repo")
     @classmethod
@@ -176,6 +177,34 @@ class CodingResult(BaseModel):
     input_tokens: int = Field(default=0, ge=0)
     output_tokens: int = Field(default=0, ge=0)
     guardian_note: VerificationNote | None = None
+
+
+class CodingTaskSpec(BaseModel):
+    title: str = Field(min_length=1, max_length=160)
+    instructions: str = Field(min_length=1, max_length=4000)
+    allowed_files: list[str] = Field(default_factory=list, max_length=100)
+    acceptance_command: list[str]
+    agent: Literal["claude-code", "codex"] | None = None
+    node_name: str | None = None
+
+    @field_validator("acceptance_command")
+    @classmethod
+    def _safe_acceptance(cls, value: list[str]) -> list[str]:
+        if not value or value[0] not in {"pytest", "python", "npm", "go", "cargo"}:
+            raise ValueError("acceptance command is not allowlisted")
+        if any("\n" in part or "\r" in part for part in value):
+            raise ValueError("acceptance command contains a newline")
+        return value
+
+
+class CodingChainResult(BaseModel):
+    plan_id: str
+    repo: str
+    branch: str
+    status: Literal["completed", "failed", "needs-human"]
+    tasks: list[CodingResult] = Field(default_factory=list)
+    final_check: CodingResult | None = None
+    reason: str = ""
 
 
 class JobManifest(BaseModel):
