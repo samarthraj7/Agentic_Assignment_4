@@ -312,3 +312,4 @@ Rows marked *planned* are design commitments, not yet implemented.
   - `mesh-sim`, adversarial suite, Cloud Run deploy.
 
 Each person writes their own `PROCESS_LOG_<name>.md` (200–300 words). The logs must disclose AI-assisted code.
+# Agentic_project_test_1
