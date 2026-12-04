@@ -81,6 +81,32 @@ async def verify_link(link: dict, token: str | None = None, client: httpx.AsyncC
     return {**link, "verified": True, "problems": []}
 
 
+async def read_repo_context(repo: str, base_branch: str = "main", token: str | None = None,
+                            client: httpx.AsyncClient | None = None) -> dict:
+    """Read only the top-level tree and README; both are passed to Gemini as untrusted text."""
+    token = token if token is not None else os.environ.get("GITHUB_TOKEN")
+    own = client is None
+    client = client or httpx.AsyncClient(base_url=API, headers=_headers(token), timeout=15)
+    try:
+        response = await client.get(f"/repos/{repo}/contents", params={"ref": base_branch})
+        if response.status_code == 409:  # GitHub: empty repository
+            return {"tree": [], "readme": "", "empty": True}
+        if response.status_code != 200:
+            raise ValueError(f"cannot read {repo} branch {base_branch} ({response.status_code})")
+        entries = response.json()
+        tree = [str(item.get("name", "")) for item in entries if isinstance(item, dict)]
+        readme = ""
+        readme_item = next((item for item in entries if str(item.get("name", "")).lower().startswith("readme")), None)
+        if readme_item:
+            raw = await client.get(readme_item["url"])
+            if raw.status_code == 200:
+                readme = base64.b64decode(raw.json().get("content", "")).decode("utf-8", errors="replace")
+        return {"tree": tree, "readme": readme[:12_000], "empty": not tree}
+    finally:
+        if own:
+            await client.aclose()
+
+
 def report_markdown(record: dict) -> str:
     plan = record.get("plan") or {}
     link = record.get("github") or {}

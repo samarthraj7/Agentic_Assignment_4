@@ -23,6 +23,7 @@ from fastapi.responses import HTMLResponse, StreamingResponse
 from coordinator.scheduler import choose_node
 from coordinator.memory import update_node_performance
 from coordinator.web_planner import WebPlanner
+from coordinator.web_coding import WebCodingPlanner
 from hub import github
 from hub.ledger import make_ledger
 from hub.security import AuditLog, CoordinatorAuth, RateLimiter, client_ip
@@ -63,13 +64,15 @@ def _find_job_id(value, depth: int = 0) -> str | None:
 
 
 def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str, int] | None = None,
-               web_planner: WebPlanner | None = None) -> FastAPI:
+               web_planner: WebPlanner | None = None,
+               web_coding_planner: WebCodingPlanner | None = None) -> FastAPI:
     app = FastAPI(title="ExperimentMesh Hub")
     app.state.ledger = ledger or make_ledger()
     auth = CoordinatorAuth(hub_token)
     limiter = RateLimiter(rate_limits)
     audit = app.state.audit = AuditLog(app.state.ledger)
     app.state.web_planner = web_planner or WebPlanner(app.state.ledger)
+    app.state.web_coding_planner = web_coding_planner or WebCodingPlanner(app.state.ledger)
     tunnels: dict[str, Tunnel] = {}
     sweep_subscribers: dict[str, set[asyncio.Queue]] = defaultdict(set)
     seen_signatures: dict[str, float] = {}
@@ -109,11 +112,11 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
 
     @app.get("/plans")
     async def plans(limit: int = 25):
-        return app.state.web_planner.list(min(max(limit, 1), 100))
+        return app.state.ledger.list_plans(min(max(limit, 1), 100))
 
     @app.get("/plans/{thread_id}")
     async def plan(thread_id: str):
-        record = app.state.web_planner.get(thread_id)
+        record = app.state.ledger.get_plan(thread_id)
         if not record:
             raise HTTPException(404, "unknown planning thread")
         return record
@@ -124,22 +127,29 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
         limiter.hit(request, "plan-create")
         if server := request.scope.get("server"):
             app.state.web_planner.use_local_hub(server[1])
+            app.state.web_coding_planner.use_local_hub(server[1])
         goal, project_type = str(body.get("goal", "")), str(body.get("project_type", "auto"))
         try:
             link = github.parse_link(body)
-            coding = project_type == "coding" or (project_type == "auto" and github.looks_like_coding(goal))
-            if coding and not link:
+            coding_mode = project_type == "coding"
+            coding_link_required = coding_mode or (project_type == "auto" and github.looks_like_coding(goal))
+            if coding_link_required and not link:
                 raise HTTPException(422, {"code": "github-required", "message":
                                           "This is a coding project: add the GitHub repository and the GitHub "
                                           "username of every collaborator."})
             if link:
                 link = await github.verify_link(link)
-            record = await app.state.web_planner.create(
-                goal, str(body.get("job_name", "smoke")), timeout_s=int(body.get("timeout_s", 600)), github=link)
+            if coding_mode:
+                record = await app.state.web_coding_planner.create(
+                    goal, link, str(body.get("base_branch", "main")))
+            else:
+                record = await app.state.web_planner.create(
+                    goal, str(body.get("job_name", "smoke")), timeout_s=int(body.get("timeout_s", 600)),
+                    github=link)
         except (ValueError, TypeError) as exc:
             raise HTTPException(422, str(exc)) from exc
         audit.append("plan.create", f"initiator@{client_ip(request)}", thread_id=record["thread_id"],
-                     job_name=record["job_name"], source=(record.get("plan") or {}).get("source"))
+                     job_name=record.get("job_name", "coding"), source=(record.get("plan") or {}).get("source"))
         return record
 
     @app.post("/plans/{thread_id}/decision")
@@ -152,8 +162,13 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
         if configs is not None and (not isinstance(configs, list) or not all(isinstance(c, dict) for c in configs)):
             raise HTTPException(422, "configs must be a list of objects")
         try:
-            record = await app.state.web_planner.decide(
-                thread_id, body["approved"], str(body.get("feedback", "")), configs)
+            existing = app.state.ledger.get_plan(thread_id)
+            if existing and existing.get("kind") == "coding":
+                record = await app.state.web_coding_planner.decide(
+                    thread_id, body["approved"], str(body.get("feedback", "")), body.get("tasks"))
+            else:
+                record = await app.state.web_planner.decide(
+                    thread_id, body["approved"], str(body.get("feedback", "")), configs)
         except LookupError as exc:
             raise HTTPException(404, str(exc)) from exc
         except (RuntimeError, ValueError, TypeError) as exc:

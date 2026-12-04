@@ -265,6 +265,8 @@ padding:22px;width:min(440px,calc(100vw - 32px))}.key-dialog::backdrop{backgroun
           <div class="hint">The approved report is committed here.</div></div>
         <div><label for="gh-users">Collaborators' GitHub IDs</label><input id="gh-users" placeholder="samarthraj7, RheshaVinod" aria-label="Collaborators GitHub IDs">
           <div class="hint">Everyone whose computer works on this project. Comma separated.</div></div>
+        <div><label for="gh-base">Base branch</label><input id="gh-base" value="main" aria-label="GitHub base branch">
+          <div class="hint">Coding tasks run on a separate ExperimentMesh branch.</div></div>
       </div>
       <div class="form-grid">
         <div><label for="plan-job">Workload</label><select id="plan-job" aria-label="Built-in job"></select></div>
@@ -298,6 +300,11 @@ padding:22px;width:min(440px,calc(100vw - 32px))}.key-dialog::backdrop{backgroun
     <div class="card"><div class="card-head"><h2>Jobs and safety checks</h2></div>
       <div style="overflow:auto"><table><thead><tr><th>Job</th><th>Computer and why it was chosen</th><th>Status</th>
       <th>Progress</th><th>Latest result</th><th>Safety check</th></tr></thead><tbody id="jobs"></tbody></table></div></div>
+  </div>
+  <div id="coding-dashboard" class="stack" hidden>
+    <div class="page-head"><div><h1 id="coding-title">Coding task chain</h1><p id="coding-sub"></p></div><span id="coding-status" class="status"></span></div>
+    <div class="card"><div class="card-head"><div><h2>Live task chain</h2><p>Each task shows its laptop, coding agent, commit, test, and Guardian verdict.</p></div></div>
+      <div style="overflow:auto"><table><thead><tr><th>Task</th><th>Laptop</th><th>Agent</th><th>Status</th><th>Commit</th><th>Test</th><th>Guardian</th></tr></thead><tbody id="coding-tasks"></tbody></table></div></div>
   </div>
 </section>
 
@@ -336,6 +343,13 @@ padding:22px;width:min(440px,calc(100vw - 32px))}.key-dialog::backdrop{backgroun
     <p>Coding projects must name their repository and every collaborator's GitHub ID. With <code>GITHUB_TOKEN</code> set on the hub,
       each ID is checked as a collaborator on the repository, and the finished report is committed there once you approve it.</p>
   </div></div>
+  <div class="card"><div class="card-head"><h2>Step 5 · Connect a coding agent</h2></div><div class="card-body">
+    <p>On each laptop, check the installed agent, connect it locally, then test the connection before starting Coding mode.</p>
+    <div class="cmd" data-cmd>.venv/bin/mesh agent check</div>
+    <div class="cmd" data-cmd>.venv/bin/mesh agent connect claude-code</div>
+    <div class="cmd" data-cmd>.venv/bin/mesh agent test claude-code</div>
+    <p class="hint">Use <code>codex</code> instead of <code>claude-code</code> on a laptop that runs Codex.</p>
+  </div></div>
 </section>
 </main></div>
 
@@ -343,7 +357,7 @@ padding:22px;width:min(440px,calc(100vw - 32px))}.key-dialog::backdrop{backgroun
 const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const SERIES=['--s1','--s2','--s3','--s4','--s5','--s6'].map(v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim());
-let sweeps=[],nodes=[],plans=[],runs=[],approvals=[],auditEntries=[],auditState={},activePlan=null,current=null;
+let sweeps=[],nodes=[],plans=[],runs=[],approvals=[],auditEntries=[],auditState={},activePlan=null,current=null,currentCoding=null;
 let events=new Map(),stream=null,lastSeq=0,startingNew=false,projectType='ml',projectChosen=false,plannerMode='gemini';
 
 const LABELS={'awaiting-approval':'Ready to review','input-required':'Needs approval',working:'Running',running:'Running',
@@ -388,7 +402,7 @@ function setProject(type,chosen=true){projectType=type;projectChosen=projectChos
 async function createPlan(){const goal=$('#plan-goal').value.trim(),job_name=$('#plan-job').value;
   if(!goal){$('#plan-goal').focus();return alert('Describe the goal of the experiment first.')}
   const body={goal,job_name,project_type:projectChosen?projectType:'auto'};
-  if(projectType==='coding')body.github={repo:$('#gh-repo').value.trim(),collaborators:$('#gh-users').value};
+  if(projectType==='coding'){body.github={repo:$('#gh-repo').value.trim(),collaborators:$('#gh-users').value};body.base_branch=$('#gh-base').value.trim()||'main'}
   const btn=$('[data-action="create-plan"]');btn.disabled=true;
   $('#plan-view').innerHTML='<span class="hint">Gemini is proposing settings; the code then checks them against the job…</span>';
   try{activePlan=await json('/plans',writeOptions(body));startingNew=false;renderPlan()}
@@ -400,7 +414,7 @@ async function openPlan(id){try{activePlan=await json(`/plans/${encodeURICompone
 async function decidePlan(approved){if(!activePlan)return;const field=$('#plan-feedback'),feedback=approved?'':field.value.trim();
   if(!approved&&!feedback){field.focus();return alert('Describe what Gemini should change before requesting a revised plan.')}
   try{activePlan=await json(`/plans/${encodeURIComponent(activePlan.thread_id)}/decision`,writeOptions({approved,feedback}));renderPlan();
-    if(approved)followNewRun()}
+    if(approved)(activePlan.kind==='coding'?followCodingRun():followNewRun())}
   catch(e){alert(e.message)}}
 async function commitReport(id){if(!confirm('Approve this result and commit the report to the GitHub repository?'))return;
   try{const p=await json(`/plans/${encodeURIComponent(id)}/github-commit`,writeOptions());if(activePlan?.thread_id===id)activePlan=p;
@@ -411,17 +425,18 @@ function githubBlock(p){const g=p.github;if(!g)return'';
     :(p.status==='completed'&&p.report?`<button type="button" data-action="commit" data-id="${esc(p.thread_id)}">Commit report to GitHub</button>`:'');
   return`<div class="plan-meta" style="margin-top:8px">GitHub <a href="https://github.com/${esc(g.repo)}" target="_blank" rel="noopener">${esc(g.repo)}</a>
     · ${users} · ${g.verified?'<span class="status ok">IDs checked</span>':'<span class="status wait">IDs not checked</span>'} ${commit}</div>`}
-function renderPlan(){const p=activePlan,el=$('#plan-view');if(!p)return;const plan=p.plan||{},configs=plan.configs||[];
+function renderPlan(){const p=activePlan,el=$('#plan-view');if(!p)return;const plan=p.plan||{},configs=plan.configs||[],coding=p.kind==='coding',tasks=plan.tasks||[];
   const keys=[...new Set(configs.flatMap(c=>Object.keys(c)))];
   el.innerHTML=`<div class="plan-meta">${badge(p.status)} <strong style="color:var(--text)">${esc(p.goal)}</strong></div>
-  <div class="plan-meta" style="margin-top:4px">${esc(workloadName(p.job_name))} · how success is measured: <code>${esc(plan.objective||'—')}</code>
+  <div class="plan-meta" style="margin-top:4px">${coding?'Coding project':esc(workloadName(p.job_name))} · ${coding?`base branch: <code>${esc(plan.base_branch||p.base_branch||'main')}</code>`:`how success is measured: <code>${esc(plan.objective||'—')}</code>`}
    · plan created by: ${esc(plan.source||'—')} · <code>${esc(p.thread_id)}</code></div>
   ${plan.rationale?`<p style="margin-top:8px">${esc(plan.rationale)}</p>`:''}
   ${configs.length?`<div class="card" style="margin-top:10px;overflow:auto"><table><thead><tr><th>#</th>${keys.map(k=>`<th>${esc(k)}</th>`).join('')}</tr></thead>
     <tbody>${configs.map((c,i)=>`<tr><td>${i+1}</td>${keys.map(k=>`<td>${k in c?fmt(c[k]):'<span class="sub">default</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}
+  ${tasks.length?`<div class="card" style="margin-top:10px;overflow:auto"><table><thead><tr><th>Task</th><th>Files</th><th>Acceptance test</th><th>Preferred agent</th></tr></thead><tbody>${tasks.map((t,i)=>`<tr><td><strong>${i}. ${esc(t.title)}</strong><div class="sub">${esc(t.instructions)}</div></td><td>${(t.allowed_files||[]).map(esc).join(', ')||'—'}</td><td><code>${esc((t.acceptance_command||[]).join(' '))}</code></td><td>${esc(t.agent||'automatic')}</td></tr>`).join('')}</tbody></table></div>`:''}
   ${(p.plan_problems||[]).length?`<p class="hint" style="margin-top:6px">The checker corrected: ${esc(p.plan_problems.join('; '))}</p>`:''}
   ${githubBlock(p)}
-  ${p.status==='awaiting-approval'?`<p class="hint" style="margin-top:12px">${configs.length} job${configs.length===1?'':'s'} will be shared by the laptops that are online now; the scheduler places each one when you approve:</p>
+  ${p.status==='awaiting-approval'?`<p class="hint" style="margin-top:12px">${coding?`${tasks.length} ordered coding task${tasks.length===1?'':'s'} will alternate across eligible laptops`:`${configs.length} job${configs.length===1?'':'s'} will be shared by the laptops that are online now`}; the scheduler places each one when you approve:</p>
     <div class="split">${nodes.filter(n=>n.online&&!n.telemetry?.paused).map(n=>`<span class="status ok">${esc(n.name)}</span>`).join('')||'<span class="status wait">no laptop online yet</span>'}</div>`:''}
   ${p.status==='awaiting-approval'?`<div class="plan-actions"><button class="primary" type="button" data-action="approve">Approve and run</button>
     ${plannerMode==='fallback'?`<input id="plan-feedback" disabled aria-label="Feedback (unavailable)" placeholder="Gemini is not configured on this hub, so feedback cannot revise this plan"><button type="button" disabled>Request changes</button>`
@@ -433,9 +448,18 @@ async function followNewRun(){const before=new Set(sweeps.map(s=>s.sweep_id));
   for(let i=0;i<40;i++){await new Promise(r=>setTimeout(r,1500));
     const fresh=(await json('/sweeps').catch(()=>[])).find(s=>!before.has(s.sweep_id));
     if(fresh){await selectSweep(fresh.sweep_id);$('#dashboard').scrollIntoView({behavior:'smooth',block:'start'});return}}}
+async function followCodingRun(){currentCoding=activePlan?.outcome||null;$('#coding-dashboard').hidden=false;$('#dashboard').hidden=true;
+  for(let i=0;i<120;i++){await new Promise(r=>setTimeout(r,1500));const p=await json(`/plans/${encodeURIComponent(activePlan.thread_id)}`).catch(()=>null);
+    if(p){activePlan=p;currentCoding=p.outcome||currentCoding;renderPlan();renderCodingRun();if(['completed','failed','partial'].includes(p.status))return}}}
+function renderCodingRun(){const p=activePlan;if(!p||p.kind!=='coding'){$('#coding-dashboard').hidden=true;return}
+  const out=p.outcome||currentCoding||{},items=out.tasks||[];$('#coding-dashboard').hidden=false;$('#dashboard').hidden=true;
+  $('#coding-title').textContent=p.goal||'Coding task chain';$('#coding-sub').textContent=`${p.github?.repo||''} · ${out.branch||'run branch is created after approval'}`;
+  const status=$('#coding-status');status.className=`status ${TONE[p.status]||''}`;status.textContent=LABELS[p.status]||p.status;
+  $('#coding-tasks').innerHTML=items.length?items.map((x,i)=>{const r=x.result||x,sha=r.commit_sha||x.commit_sha||'',url=sha&&p.github?.repo?`https://github.com/${p.github.repo}/commit/${sha}`:'';
+    return`<tr><td><strong>${i}. ${esc(x.title||r.title||'Coding task')}</strong><div class="sub">${esc(r.log_excerpt||'')}</div></td><td>${esc(r.node_name||x.node_name||'—')}</td><td>${esc(r.agent||x.agent||'automatic')}</td><td>${badge(r.status||x.status||'queued')}</td><td>${sha?`<a href="${esc(url)}" target="_blank" rel="noopener"><code>${esc(sha.slice(0,7))}</code></a>`:'—'}</td><td>${esc(r.test_result||r.acceptance_output||'—')}</td><td>${esc(r.guardian_verdict||r.guardian||'—')}</td></tr>`}).join(''):'<tr><td colspan="7" class="empty">Waiting for the first coding task.</td></tr>'}
 function newExperiment(){startingNew=true;activePlan=null;current=null;events.clear();lastSeq=0;if(stream){stream.close();stream=null}
   $('#plan-goal').value='';$('#plan-view').innerHTML='<span class="hint">The suggested settings will appear here. Review them before starting.</span>';
-  $('#dashboard').hidden=true;$('#empty').hidden=false;
+  $('#dashboard').hidden=true;$('#coding-dashboard').hidden=true;$('#empty').hidden=false;
   $('#empty').textContent='Choose a goal above to create your next experiment. Past experiments remain available on the left.';
   renderSweepList();location.hash='experiments';$('#launcher').scrollIntoView({behavior:'smooth'});$('#plan-goal').focus()}
 
@@ -455,11 +479,11 @@ async function refresh(){try{
   sweeps=s;nodes=n;approvals=a;plans=p;runs=r;auditEntries=au;auditState=av;
   $('#connection').textContent=stream?'Live':'Hub connected';$('#conn-dot').className='dot on';
   if(activePlan){const fresh=plans.find(x=>x.thread_id===activePlan.thread_id);
-    if(fresh&&JSON.stringify(fresh)!==JSON.stringify(activePlan)&&!typing('#plan-view')){activePlan=fresh;renderPlan()}}
+    if(fresh&&JSON.stringify(fresh)!==JSON.stringify(activePlan)&&!typing('#plan-view')){activePlan=fresh;renderPlan();renderCodingRun()}}
   else if(plans.length&&!startingNew){activePlan=plans[0];renderPlan()}
   if(!current&&sweeps.length&&!startingNew){const live=sweeps.find(x=>x.status==='running')||sweeps[0];await selectSweep(live.sweep_id)}
   else if(current){const fresh=sweeps.find(x=>x.sweep_id===current.sweep_id);if(fresh)current={...current,...fresh}}
-  renderAll()}catch(e){$('#connection').textContent='Hub unavailable';$('#conn-dot').className='dot bad'}}
+  renderAll();if(activePlan?.kind==='coding')renderCodingRun()}catch(e){$('#connection').textContent='Hub unavailable';$('#conn-dot').className='dot bad'}}
 async function selectSweep(id){if(stream)stream.close();stream=null;startingNew=false;
   current=await json(`/sweeps/${encodeURIComponent(id)}`);events.clear();lastSeq=0;
   for(const e of await json(`/sweeps/${encodeURIComponent(id)}/events`))ingest(e,false);
@@ -565,6 +589,7 @@ function renderComputers(){$('#my-computers').innerHTML=nodes.length?nodes.map(n
    <p>${esc(c.accelerator||'cpu')} · ${esc(c.cpu_count??'?')} cores${ramTot?` · ${fmt(ramTot)} GB`:''}</p></div>${badge(t.paused?'paused':n.online?'online':'offline')}</div>
    <div class="card-body"><div class="loads"><div>CPU ${cpu.toFixed(0)}%<div class="meter cpu"><i style="width:${Math.min(cpu,100)}%"></i></div></div>
    <div>${ramFree.toFixed(1)} GB free${ramTot?` of ${fmt(ramTot)}`:''}<div class="meter"><i style="width:${ramTot?Math.min(100,100-ramFree/ramTot*100):0}%"></i></div></div></div>
+   <p class="hint" style="margin-top:8px">Coding agents: ${(t.coding_agents||[]).map(a=>`${esc(a.name||a.agent)} (${a.connected?'connected':'not connected'})`).join(', ')||'none connected'}</p>
    <p class="hint" style="margin-top:8px">${t.running_jobs?`Running ${t.running_jobs} job${t.running_jobs>1?'s':''} now`:'No job running'}${t.owner_active?' · owner is using it':''}
     · last jobs: ${recent.map(r=>`${esc(r.job_id)} (${esc(LABELS[r.status]||r.status)})`).join(', ')||'none'}</p>
    <div class="limits"><input name="max_cpus" type="number" min=".1" step=".1" value="${esc(g.max_cpus??'')}" placeholder="Max CPUs" aria-label="Max CPUs for ${esc(n.name)}">
