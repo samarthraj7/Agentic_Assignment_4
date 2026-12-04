@@ -35,6 +35,11 @@ fi
 IMAGE="$REGION-docker.pkg.dev/$PROJECT_ID/$REPOSITORY/hub:$(git rev-parse --short HEAD)"
 
 if [[ "$MODE" == "--redeploy" ]]; then
+  # The image is tagged with HEAD, so the files that go into it must be exactly HEAD's.
+  if [[ -z "${MESH_ALLOW_DIRTY_DEPLOY:-}" ]] && \
+     [[ -n "$(git status --porcelain -- pyproject.toml shared hub coordinator cli jobs deploy)" ]]; then
+    fail "uncommitted changes in files that go into the image; commit them first (the tag is $(git rev-parse --short HEAD))"
+  fi
   # Deliberately update only the container image. Omitting configuration flags makes
   # Cloud Run preserve the service account, environment, secrets and scaling policy.
   gcloud run services describe "$SERVICE" --project "$PROJECT_ID" --region "$REGION" >/dev/null

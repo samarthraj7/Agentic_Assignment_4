@@ -4,7 +4,7 @@ from __future__ import annotations
 from statistics import median
 
 
-def update_node_performance(node: dict, run: dict, alpha: float = 0.3) -> dict:
+def update_node_performance(node: dict, run: dict, alpha: float = 0.3, observed_s: float | None = None) -> dict:
     """Return a node record with an EMA throughput and Bayesian reliability update.
 
     Policy/approval rejections do not describe machine reliability, so only completed, failed, and
@@ -18,7 +18,10 @@ def update_node_performance(node: dict, run: dict, alpha: float = 0.3) -> dict:
         successes = int(performance.get("successes", 0)) + (status == "completed")
         performance.update({"executions": executions, "successes": successes,
                             "reliability": round((successes + 2) / (executions + 2), 4)})
-    duration = float(run.get("duration_s") or 0)
+    # Prefer the hub's own clock (submission to report) over the node's self-reported duration, so a node
+    # cannot look fast by under-reporting its run time.
+    duration = float(observed_s if observed_s else run.get("duration_s") or 0)
+    performance["timing"] = "hub-observed" if observed_s else "node-reported"
     steps = len(run.get("metrics") or [])
     if status == "completed" and duration > 0 and steps:
         observed = steps / duration

@@ -1,5 +1,5 @@
 {
-  "local_routing": "Guardian scans run on local Ollama (USD 0); sending the same text to the cloud model would cost guardian_scan_tokens_est_per_job x input price per job",
+  "local_routing": "Guardian scans can run on a local Ollama model at no API cost (not enabled in these evaluations, so no savings were measured); sending the same text to the cloud model would cost guardian_scan_tokens_est_per_job x input price per job",
   "method": "character count of the real Planner prompt / 4; output tokens assumed; prices are assumptions passed on the command line, not measured bills",
   "per_workload": {
     "fashion_mnist": {

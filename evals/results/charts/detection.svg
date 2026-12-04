@@ -22,5 +22,5 @@
 <text x="501.0" y="64.6" text-anchor="middle" fill="#1d2125">1</text>
 <text x="482.0" y="262" text-anchor="middle" fill="#1d2125">Verifier</text>
 <rect x="56" y="278" width="10" height="10" fill="#2f5d62"/><text x="70" y="287" fill="#5f6b76">precision</text>
-<rect x="186" y="278" width="10" height="10" fill="#b5651d"/><text x="200" y="287" fill="#5f6b76">recall</text>
+<rect x="174" y="278" width="10" height="10" fill="#b5651d"/><text x="188" y="287" fill="#5f6b76">recall</text>
 </svg>

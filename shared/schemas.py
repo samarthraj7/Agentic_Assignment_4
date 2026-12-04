@@ -58,6 +58,7 @@ class SimulatedNodeProfile(BaseModel):
                       "crash", "rogue", "offline-then-back"] = "healthy"
     max_batch_size: int | None = Field(default=None, ge=1)
     delay_s: float = Field(default=0, ge=0, le=30)
+    fake_factor: float = Field(default=0.001, gt=0, le=1)  # rogue only: reported loss = real loss x this
 
 
 class FitScore(BaseModel):

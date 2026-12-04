@@ -67,7 +67,8 @@ def test_run_history_learns_throughput_and_reliability():
     completed = {"status": "completed", "duration_s": 2, "metrics": [{}, {}, {}, {}]}
     learned = update_node_performance(node, completed)
     assert learned["performance"] == {"executions": 1, "successes": 1, "reliability": 1.0,
-                                      "ema_steps_per_s": 2.0, "timed_runs": 1}
+                                      "ema_steps_per_s": 2.0, "timed_runs": 1,
+                                      "timing": "node-reported"}
     learned = update_node_performance(learned, {"status": "failed", "duration_s": 1, "metrics": []})
     assert learned["performance"]["executions"] == 2
     assert learned["performance"]["reliability"] == 0.75

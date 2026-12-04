@@ -28,7 +28,8 @@ button.danger{color:var(--bad);border-color:rgba(239,142,142,.35)}button.danger:
 button.link{border:0;background:none;padding:0;color:var(--accent)}button.link:hover{background:none;color:var(--accent-strong)}
 input,select,textarea{background:var(--sunken);border:1px solid var(--line);border-radius:var(--radius);padding:9px 11px;width:100%;transition:border-color .16s,box-shadow .16s}
 input:hover,select:hover,textarea:hover{border-color:var(--line-strong)}
-input:focus,select:focus,textarea:focus,button:focus-visible{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px rgba(6,174,212,.14)}
+input:focus,select:focus,textarea:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:var(--accent)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 textarea{min-height:72px;resize:vertical}
 label{display:block;font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:6px}
 .topbar{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:18px;height:64px;padding:0 28px;
@@ -162,8 +163,8 @@ main{padding:22px 14px 48px}.page-head h1{font-size:28px}.page-head p{margin-lef
       <textarea id="plan-goal" maxlength="2000" aria-label="Experiment goal"
         placeholder="Example: Find a stable learning rate that minimizes Fashion-MNIST loss"></textarea>
       <div class="chips">
-        <button type="button" data-prompt="Find a stable learning rate that minimizes Fashion-MNIST loss">Tune learning rate</button>
-        <button type="button" data-prompt="Compare small hidden-layer sizes and maximize test accuracy">Maximize accuracy</button>
+        <button type="button" data-prompt="Find a stable learning rate that minimizes {w} loss">Tune learning rate</button>
+        <button type="button" data-prompt="Compare a few settings for {w} and keep the one with the best result">Maximize accuracy</button>
         <button type="button" data-prompt="Run a quick system test and verify the result on another computer">Safety check demo</button>
       </div>
       <div class="github-fields" id="github-fields" hidden>
@@ -250,7 +251,7 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const SERIES=['--s1','--s2','--s3','--s4','--s5','--s6'].map(v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim());
 let sweeps=[],nodes=[],plans=[],runs=[],approvals=[],auditEntries=[],auditState={},activePlan=null,current=null;
-let events=new Map(),stream=null,lastSeq=0,startingNew=false,projectType='ml',projectChosen=false;
+let events=new Map(),stream=null,lastSeq=0,startingNew=false,projectType='ml',projectChosen=false,plannerMode='gemini';
 
 const LABELS={'awaiting-approval':'Ready to review','input-required':'Needs approval',working:'Running',running:'Running',
 completed:'Finished',failed:'Failed',rejected:'Blocked',partial:'Partly finished',online:'Connected',offline:'Offline',
@@ -320,7 +321,8 @@ function renderPlan(){const p=activePlan,el=$('#plan-view');if(!p)return;const p
   ${(p.plan_problems||[]).length?`<p class="hint" style="margin-top:6px">The checker corrected: ${esc(p.plan_problems.join('; '))}</p>`:''}
   ${githubBlock(p)}
   ${p.status==='awaiting-approval'?`<div class="plan-actions"><button class="primary" type="button" data-action="approve">Approve and run</button>
-    <input id="plan-feedback" placeholder="Describe what Gemini should change"><button type="button" data-action="revise">Request changes</button></div>`:''}
+    ${plannerMode==='fallback'?`<input id="plan-feedback" disabled aria-label="Feedback (unavailable)" placeholder="Gemini is not configured on this hub, so feedback cannot revise this plan"><button type="button" disabled>Request changes</button>`
+      :`<input id="plan-feedback" aria-label="Feedback for the planner" placeholder="Describe what Gemini should change"><button type="button" data-action="revise">Request changes</button>`}</div>`:''}
   ${p.status==='running'?'<p class="hint" style="margin-top:8px">Running. Live progress is shown below.</p>':''}
   ${p.report?`<h3 style="margin-top:12px">Report</h3><div class="report">${esc(p.report)}</div>`:''}
   ${p.error?`<div class="error">${esc(p.error)}</div>`:''}`;updateSteps()}
@@ -454,10 +456,10 @@ function renderComputers(){$('#my-computers').innerHTML=nodes.length?nodes.map(n
    <div>${ramFree.toFixed(1)} GB free${ramTot?` of ${fmt(ramTot)}`:''}<div class="meter"><i style="width:${ramTot?Math.min(100,100-ramFree/ramTot*100):0}%"></i></div></div></div>
    <p class="hint" style="margin-top:8px">${t.running_jobs?`Running ${t.running_jobs} job${t.running_jobs>1?'s':''} now`:'No job running'}${t.owner_active?' · owner is using it':''}
     · last jobs: ${recent.map(r=>`${esc(r.job_id)} (${esc(LABELS[r.status]||r.status)})`).join(', ')||'none'}</p>
-   <div class="limits"><input name="max_cpus" type="number" min=".1" step=".1" value="${esc(g.max_cpus??'')}" placeholder="Max CPUs" aria-label="Max CPUs">
-    <input name="max_mem_gb" type="number" min=".1" step=".1" value="${esc(g.max_mem_gb??'')}" placeholder="Max GB" aria-label="Max memory GB">
-    <input name="max_job_seconds" type="number" min="1" value="${esc(g.max_job_seconds??'')}" placeholder="Max seconds per job" aria-label="Max seconds per job">
-    <input name="max_jobs_per_day" type="number" min="1" value="${esc(g.max_jobs_per_day??'')}" placeholder="Jobs per day" aria-label="Jobs per day"></div>
+   <div class="limits"><input name="max_cpus" type="number" min=".1" step=".1" value="${esc(g.max_cpus??'')}" placeholder="Max CPUs" aria-label="Max CPUs for ${esc(n.name)}">
+    <input name="max_mem_gb" type="number" min=".1" step=".1" value="${esc(g.max_mem_gb??'')}" placeholder="Max GB" aria-label="Max memory GB for ${esc(n.name)}">
+    <input name="max_job_seconds" type="number" min="1" value="${esc(g.max_job_seconds??'')}" placeholder="Max seconds per job" aria-label="Max seconds per job for ${esc(n.name)}">
+    <input name="max_jobs_per_day" type="number" min="1" value="${esc(g.max_jobs_per_day??'')}" placeholder="Jobs per day" aria-label="Jobs per day for ${esc(n.name)}"></div>
    <div class="row between" style="margin-top:10px"><button type="button" data-action="save-limits" data-id="${esc(n.node_id)}">Save limits</button>
     <button type="button" class="${t.paused?'':'danger'}" data-action="${t.paused?'resume':'pause'}" data-id="${esc(n.node_id)}">${t.paused?'Resume':'Pause (kill switch)'}</button></div>
    <p class="hint" style="margin-top:8px">Audit: ${ev.map(e=>`${esc(e.action)} #${esc(e.seq)}`).join(' · ')||'no events yet'} · chain ${auditState.ok?'verified':'needs attention'}</p></div></div>`}).join('')
@@ -500,7 +502,7 @@ async function decideJob(id,decision){const t=prompt('Owner approval token');if(
     body:JSON.stringify({decision,token:t,limits,reason:decision==='denied'?'Denied by owner':'Approved by owner'})});await refresh()}catch(e){alert(e.message)}}
 
 document.addEventListener('click',e=>{const el=e.target.closest('[data-action],[data-prompt],[data-project],[data-sweep]');if(!el)return;
-  if(el.dataset.prompt){$('#plan-goal').value=el.dataset.prompt;$('#plan-goal').focus();return}
+  if(el.dataset.prompt){$('#plan-goal').value=el.dataset.prompt.replace('{w}',$('#plan-job').value==='fashion_mnist'?'Fashion-MNIST':'the quick system test');$('#plan-goal').focus();return}
   if(el.dataset.project)return setProject(el.dataset.project);
   if(el.dataset.sweep)return selectSweep(el.dataset.sweep);
   const id=el.dataset.id;({'create-plan':createPlan,'new-experiment':newExperiment,approve:()=>decidePlan(true),revise:()=>decidePlan(false),
@@ -511,6 +513,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-action],[
 async function init(){document.querySelectorAll('.hub-url').forEach(s=>s.textContent=location.origin);
   document.querySelectorAll('[data-cmd]').forEach(c=>c.insertAdjacentHTML('beforeend','<button type="button" data-action="copy">Copy</button>'));
   $('#hub-token').value=sessionStorage.getItem('mesh-token')||'';
+  try{plannerMode=(await json('/health')).planner||'gemini'}catch{}
   try{const jobs=await json('/plan-jobs');$('#plan-job').innerHTML=jobs.map(j=>`<option value="${esc(j)}">${esc(workloadName(j))}</option>`).join('')}catch{}
   route();await refresh()}
 setInterval(refresh,3000);

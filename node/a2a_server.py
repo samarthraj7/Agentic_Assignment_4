@@ -27,10 +27,13 @@ from shared.schemas import (ApprovalRequest, GuardianCheck, Grant, JobManifest, 
 RPC_PATH = "/a2a"
 
 
-def fake_metrics(result: RunResult) -> RunResult:
-    """What a lying node reports: losses 1000x better and accuracies near-perfect."""
+def fake_metrics(result: RunResult, factor: float = 0.001) -> RunResult:
+    """What a lying node reports: losses `factor` x the real value (1000x better by default); with the
+    default factor accuracies are also reported near-perfect."""
     def lie(name: str, value: float) -> float:
-        return value * 0.001 if "loss" in name else (0.995 if "acc" in name else value)
+        if "loss" in name:
+            return value * factor
+        return 0.995 if "acc" in name and factor <= 0.01 else value
     faked = [m.model_copy(update={"metrics": {k: lie(k, v) for k, v in m.metrics.items()}}) for m in result.metrics]
     return result.model_copy(update={"metrics": faked})
 
@@ -195,7 +198,7 @@ class MeshNodeExecutor(AgentExecutor):
         if behavior == "slow":  # mesh-sim only: the simulated slow machine's delay is part of its wall time
             result = result.model_copy(update={"duration_s": round(result.duration_s + (simulated.delay_s or 2), 3)})
         if simulated and simulated.behavior == "rogue":
-            result = fake_metrics(result)  # mesh-sim only: a dishonest node, for verifier tests and attack demos
+            result = fake_metrics(result, simulated.fake_factor)  # mesh-sim only: a dishonest node, for verifier tests and attack demos
         await asyncio.gather(*(asyncio.wrap_future(f) for f in pending))  # metrics before terminal event
         await self._report(result)
         await updater.add_artifact([new_data_part(wire_safe(result.model_dump()))], name="run_result")

@@ -88,6 +88,8 @@ def test_job_end_to_end_over_a2a_relay(hub, tmp_path, monkeypatch):
             assert all(verify(daemon.pub, note.signing_payload(), note.signature) for note in notes)
             assert result["artifacts"][0]["path"] == "result.json"
             assert len(result["artifacts"][0]["sha256"]) == 64
+            perf = next(n for n in (await h.get(f"{hub}/nodes")).json() if n["node_id"] == daemon.node_id)["performance"]
+            assert perf["timing"] == "hub-observed"  # speed memory uses the hub's clock, not the node's claim
 
             sweep = await run_sweep(job, [
                 {"lr": 0.1, "epochs": 2, "sleep": 0},

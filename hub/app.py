@@ -46,6 +46,21 @@ class Tunnel:
             await self.ws.send_text(json.dumps(frame))
 
 
+def _find_job_id(value, depth: int = 0) -> str | None:
+    """The JobManifest's job_id inside an A2A JSON-RPC body, wherever the SDK nests the data part."""
+    if depth > 8:
+        return None
+    if isinstance(value, dict):
+        if isinstance(value.get("job_id"), str) and "entrypoint" in value:
+            return value["job_id"]
+        values = value.values()
+    elif isinstance(value, list):
+        values = value
+    else:
+        return None
+    return next((found for v in values if (found := _find_job_id(v, depth + 1))), None)
+
+
 def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str, int] | None = None,
                web_planner: WebPlanner | None = None) -> FastAPI:
     app = FastAPI(title="ExperimentMesh Hub")
@@ -56,13 +71,23 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
     app.state.web_planner = web_planner or WebPlanner(app.state.ledger)
     tunnels: dict[str, Tunnel] = {}
     sweep_subscribers: dict[str, set[asyncio.Queue]] = defaultdict(set)
+    seen_signatures: dict[str, float] = {}
+    submitted_at: dict[tuple[str, str], float] = {}  # ponytail: in-memory, one hub instance; lost on restart
 
     def _verified(body: dict, pub: str) -> dict:
         payload, sig = body.get("payload"), body.get("signature", "")
         if not isinstance(payload, dict) or not verify(pub, payload, sig):
             raise HTTPException(401, "bad signature")
-        if abs(time.time() - float(payload.get("ts", 0))) > MAX_CLOCK_SKEW_S:
+        now = time.time()
+        if abs(now - float(payload.get("ts", 0))) > MAX_CLOCK_SKEW_S:
             raise HTTPException(401, "stale or future timestamp (replay?)")
+        # Inside the clock-skew window a captured message could be sent again; each signature is accepted once.
+        # ponytail: in-memory, correct because Cloud Run runs one hub instance; move to the ledger if that changes.
+        for old in [k for k, expiry in seen_signatures.items() if expiry < now]:
+            del seen_signatures[old]
+        if sig in seen_signatures:
+            raise HTTPException(401, "replayed signed message")
+        seen_signatures[sig] = now + 2 * MAX_CLOCK_SKEW_S
         return payload
 
     def _public_approval(record: dict) -> dict:
@@ -74,7 +99,8 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
 
     @app.get("/health")
     async def health():
-        return {"status": "ok", "server_time": time.time(), "ledger": type(app.state.ledger).__name__}
+        return {"status": "ok", "server_time": time.time(), "ledger": type(app.state.ledger).__name__,
+                "planner": app.state.web_planner.planner_mode()}
 
     @app.get("/plan-jobs")
     async def plan_jobs():
@@ -95,6 +121,8 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
     async def create_plan(body: dict, request: Request):
         auth.check(request)
         limiter.hit(request, "plan-create")
+        if server := request.scope.get("server"):
+            app.state.web_planner.use_local_hub(server[1])
         goal, project_type = str(body.get("goal", "")), str(body.get("project_type", "auto"))
         try:
             link = github.parse_link(body)
@@ -214,7 +242,9 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
         if run.node_id != node["node_id"]:
             raise HTTPException(403, "node may only report its own runs")
         app.state.ledger.add_run(wire_safe({**run.model_dump(), "reported_at": payload["ts"]}))
-        app.state.ledger.upsert_node(run.node_id, update_node_performance(node, run.model_dump()))
+        sent = submitted_at.pop((run.node_id, run.job_id), None)
+        observed = time.time() - sent if sent and not run.approval_id else None  # owner-approval waits excluded
+        app.state.ledger.upsert_node(run.node_id, update_node_performance(node, run.model_dump(), observed_s=observed))
         audit.append("run.report", f"node:{run.node_id}", run.node_id, job_id=run.job_id, status=run.status,
                      sandbox=run.sandbox)
         return {"ok": True}
@@ -452,9 +482,12 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
         raw_body = await request.body()
         if request.method == "POST":
             try:
-                rpc_method = json.loads(raw_body).get("method", "")
+                rpc_body = json.loads(raw_body)
+                rpc_method = rpc_body.get("method", "")
             except (ValueError, AttributeError):
-                rpc_method = ""
+                rpc_body, rpc_method = None, ""
+            if job_id := _find_job_id(rpc_body):  # hub-side clock for this job's speed (see /runs)
+                submitted_at[(node_id, job_id)] = time.time()
             audit.append("relay.submit", f"coordinator@{client_ip(request)}", node_id, path="/" + path,
                          rpc_method=rpc_method, body_sha256=hashlib.sha256(raw_body).hexdigest())
         q: asyncio.Queue = asyncio.Queue()

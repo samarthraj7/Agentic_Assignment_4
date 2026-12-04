@@ -27,6 +27,7 @@ class WebPlanner:
     def __init__(self, ledger, hub: str | None = None, job_root: Path | None = None,
                  db: str | None = None, llm: LLM | None = None, runner: Runner | None = None):
         self.ledger = ledger
+        self.hub_configured = bool(hub or os.environ.get("HUB_URL")) or runner is not None
         self.hub = (hub or os.environ.get("HUB_URL", "http://127.0.0.1:8080")).rstrip("/")
         self.job_root = job_root or Path(os.environ.get("MESH_JOB_ROOT", Path(__file__).parents[1] / "jobs"))
         self.db = db
@@ -39,6 +40,17 @@ class WebPlanner:
             return []
         return sorted(path.name for path in self.job_root.iterdir()
                       if path.is_dir() and (path / "train.py").is_file())
+
+    def use_local_hub(self, port: int) -> None:
+        """Without HUB_URL, approved sweeps call this hub over loopback on the port it is actually serving."""
+        if not self.hub_configured:
+            self.hub = f"http://127.0.0.1:{port}"
+            self.runner = sweep_runner(self.hub)
+            self.hub_configured = True
+
+    def planner_mode(self) -> str:
+        """"gemini" when plans come from the LLM and feedback can revise them; "fallback" otherwise."""
+        return "gemini" if self.llm is not None or os.environ.get("GEMINI_API_KEY") else "fallback"
 
     def _current_llm(self) -> LLM | None:
         """Create a configured cloud client per request, or reuse an injected test/local client."""
@@ -121,6 +133,9 @@ class WebPlanner:
             raise LookupError("unknown planning thread")
         if record.get("status") != "awaiting-approval":
             raise RuntimeError("plan is not awaiting approval")
+        if not approved and feedback.strip() and configs is None and self.planner_mode() == "fallback":
+            raise RuntimeError("Gemini is not configured on this hub, so feedback cannot change the plan. "
+                               "Approve it, start a new experiment, or set GEMINI_API_KEY on the hub.")
         answer: dict[str, Any] = {"approved": approved, "feedback": feedback[:1000]}
         if configs is not None:
             answer["configs"] = configs

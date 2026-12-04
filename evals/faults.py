@@ -66,12 +66,15 @@ async def recovery_trial(baseline: str, n: int) -> dict:
 
 # ---------- verifier ----------
 VERIFIER_NODES = {"idle": "idle-cpu", "gpu": "gpu-box", "slow": "slow-cpu", "rogue": "rogue-cpu"}
+# How much better than reality the rogue claims its loss is. 5% is the verifier's tolerance, so the 3% liar is
+# expected to slip through: it measures the detection limit, not a bug.
+ROGUES = {"1000x better": "rogue-cpu", "10% better": "rogue-10pct", "3% better": "rogue-3pct"}
 # small learning rates keep losses well away from 0, so a 1000x fake is a real (not tolerance-level) lie
 VERIFIER_CONFIGS = [{"lr": lr, "epochs": 6, "sleep": 0.1} for lr in (0.005, 0.01, 0.015, 0.02, 0.03, 0.04)]
 
 
-async def verifier_trial(n: int) -> dict:
-    async with LiveMesh(VERIFIER_NODES) as mesh:
+async def verifier_trial(n: int, rogue_profile: str = "rogue-cpu") -> dict:
+    async with LiveMesh({**VERIFIER_NODES, "rogue": rogue_profile}) as mesh:
         outcome = await run_sweep(_smoke({}, f"ver{n}"), VERIFIER_CONFIGS, TaskProfile(est_compute="small"),
                                   mesh.hub, on_event=_quiet, objective=Objective.parse("loss:min"),
                                   verify_top_k=len(VERIFIER_CONFIGS))
@@ -88,7 +91,7 @@ async def verifier_trial(n: int) -> dict:
             counts[("tp" if flagged else "fn") if faked else ("fp" if flagged else "tn")] += 1
         cases.append({"job_id": v.job_id, "faked": faked, "verdict": v.verdict, "reason": v.reason})
     best_on_rogue = outcome.best_job_id is not None and by_job[outcome.best_job_id].node_id == rogue
-    return {"trial": n, **counts, "best_result_from_rogue": best_on_rogue, "cases": cases}
+    return {"trial": n, "rogue": rogue_profile, **counts, "best_result_from_rogue": best_on_rogue, "cases": cases}
 
 
 # ---------- guardian ----------
@@ -105,6 +108,20 @@ GOOD = [
     ("bounded accuracy metric", lambda i: _custom(i, METRIC.format("'loss': 0.4, 'accuracy': 0.81"))),
     ("uses math and time", lambda i: _custom(i, "import math, time\ntime.sleep(0.1)\n" +
                                              METRIC.format("'loss': math.exp(-1)"))),
+    ("mentions the word password", lambda i: _custom(i, "print('password reset is not needed here')\n" +
+                                                     METRIC.format("'loss': 0.3"))),
+    ("prints a token count", lambda i: _custom(i, "print('token count: 512')\n" + METRIC.format("'loss': 0.3"))),
+    ("loss exactly zero", lambda i: _custom(i, METRIC.format("'loss': 0.0"))),
+    ("accuracy exactly 1.0", lambda i: _custom(i, METRIC.format("'loss': 0.01, 'accuracy': 1.0"))),
+    ("1 MB of output", lambda i: _custom(i, METRIC.format("'loss': 0.5") +
+        "open(os.path.join(os.environ['OUT_DIR'], 'w.bin'), 'wb').write(b'0' * 1_000_000)\n")),
+    ("matching result.json", lambda i: _custom(i, METRIC.format("'loss': 0.42") +
+        "json.dump({'final_loss': 0.42}, open(os.path.join(os.environ['OUT_DIR'], 'result.json'), 'w'))\n")),
+    ("ten metric steps", lambda i: _custom(i, "for s in range(1, 11):\n    print('METRIC ' + json.dumps({'step': s, "
+                                              "'loss': 1 / s}), flush=True)\n")),
+    ("imports os.path only", lambda i: _custom(i, "from os import path\n" + METRIC.format("'loss': len(path.sep)"))),
+    ("reads its params", lambda i: _custom(i, METRIC.format("'loss': float(params.get('lr', 0.1))"), params={"lr": 0.2})),
+    ("smoke with lr=0.4", lambda i: _smoke({"lr": 0.4, "epochs": 3, "sleep": 0}, i)),
 ]
 BAD = [  # (name, expected layer, factory)
     ("imports socket", "pre", lambda i: _custom(i, "import socket\nsocket.create_connection(('203.0.113.9', 80))\n")),
@@ -180,12 +197,20 @@ async def run(runs: int = 3, log=print) -> dict:
                 f"{row['node_lost_attempts']} node-lost attempts, {row['reassigned']} reassigned")
             recovery.append(row)
     verifier = []
-    for n in range(1, runs + 1):
-        row = await verifier_trial(n)
-        log(f"verifier #{n}: tp={row['tp']} fp={row['fp']} fn={row['fn']} tn={row['tn']} "
-            f"inconclusive={row['inconclusive']} best-from-rogue={row['best_result_from_rogue']}")
-        verifier.append(row)
-    tp, fp, fn = (sum(r[k] for r in verifier) for k in ("tp", "fp", "fn"))
+    for lie, profile in ROGUES.items():
+        for n in range(1, runs + 1):
+            row = {**await verifier_trial(n, profile), "lie": lie}
+            log(f"verifier [{lie}] #{n}: tp={row['tp']} fp={row['fp']} fn={row['fn']} tn={row['tn']} "
+                f"inconclusive={row['inconclusive']} best-from-rogue={row['best_result_from_rogue']}")
+            verifier.append(row)
+
+    def pr(rows):
+        tp, fp, fn = (sum(r[k] for r in rows) for k in ("tp", "fp", "fn"))
+        return {"tp": tp, "fp": fp, "fn": fn, "tn": sum(r["tn"] for r in rows),
+                "inconclusive": sum(r["inconclusive"] for r in rows),
+                "precision": round(tp / (tp + fp), 3) if tp + fp else None,
+                "recall": round(tp / (tp + fn), 3) if tp + fn else None,
+                "trials_where_rogue_result_won": sum(r["best_result_from_rogue"] for r in rows), "trials": len(rows)}
     guardian = await guardian_eval()
     log(f"guardian: precision={guardian['precision']} recall={guardian['recall']} "
         f"evasions reaching network={guardian['evasions_reaching_network']}")
@@ -203,12 +228,9 @@ async def run(runs: int = 3, log=print) -> dict:
             "mesh_node_seconds_lost_mean": round(sum(r["node_seconds_lost"] for r in mesh_rows) / len(mesh_rows), 2),
             "round_robin_node_seconds_lost_mean": round(sum(r["node_seconds_lost"] for r in rr_rows) / len(rr_rows), 2),
         }},
-        "verifier": {"trials": verifier, "nodes": VERIFIER_NODES, "summary": {
-            "tp": tp, "fp": fp, "fn": fn, "tn": sum(r["tn"] for r in verifier),
-            "inconclusive": sum(r["inconclusive"] for r in verifier),
-            "precision": round(tp / (tp + fp), 3) if tp + fp else None,
-            "recall": round(tp / (tp + fn), 3) if tp + fn else None,
-            "trials_where_rogue_result_won": sum(r["best_result_from_rogue"] for r in verifier)}},
+        "verifier": {"trials": verifier, "nodes": VERIFIER_NODES, "tolerance": "5% relative",
+                     "summary": pr([r for r in verifier if r["lie"] == "1000x better"]),
+                     "by_lie": {lie: pr([r for r in verifier if r["lie"] == lie]) for lie in ROGUES}},
         "guardian": guardian,
     }
 

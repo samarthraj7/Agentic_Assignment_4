@@ -17,5 +17,5 @@
 <text x="359.0" y="64.6" text-anchor="middle" fill="#1d2125">100</text>
 <text x="340.0" y="262" text-anchor="middle" fill="#1d2125">configs completed</text>
 <rect x="56" y="278" width="10" height="10" fill="#b5651d"/><text x="70" y="287" fill="#5f6b76">round-robin</text>
-<rect x="186" y="278" width="10" height="10" fill="#2f5d62"/><text x="200" y="287" fill="#5f6b76">mesh</text>
+<rect x="174" y="278" width="10" height="10" fill="#2f5d62"/><text x="188" y="287" fill="#5f6b76">mesh</text>
 </svg>

@@ -7,7 +7,9 @@ from cli.mesh import manifest_from_dir
 from coordinator.planner import SYSTEM, _prompt, job_interface
 from evals.live import ROOT
 
-PALETTE = {"single": "#8a949e", "round-robin": "#b5651d", "mesh": "#2f5d62", "precision": "#2f5d62", "recall": "#b5651d"}
+PALETTE = {"single": "#8a949e", "round-robin": "#b5651d", "rr-eligible": "#d9a066", "mesh-noverify": "#6f9fa3",
+           "mesh": "#2f5d62", "precision": "#2f5d62", "recall": "#b5651d"}
+BASELINES = ["single", "round-robin", "rr-eligible", "mesh-noverify", "mesh"]
 
 
 def cost_estimate(price_in_per_m: float, price_out_per_m: float, output_tokens: int = 350) -> dict:
@@ -26,7 +28,8 @@ def cost_estimate(price_in_per_m: float, price_out_per_m: float, output_tokens: 
     return {"method": "character count of the real Planner prompt / 4; output tokens assumed; "
                       "prices are assumptions passed on the command line, not measured bills",
             "price_usd_per_million": {"input": price_in_per_m, "output": price_out_per_m}, "per_workload": rows,
-            "local_routing": "Guardian scans run on local Ollama (USD 0); sending the same text to the cloud model "
+            "local_routing": "Guardian scans can run on a local Ollama model at no API cost (not enabled in these "
+                             "evaluations, so no savings were measured); sending the same text to the cloud model "
                              "would cost guardian_scan_tokens_est_per_job x input price per job"}
 
 
@@ -60,7 +63,7 @@ def svg_bars(title: str, groups: list[str], series: list[str], values: dict, err
             out.append(f'<text x="{x + (bw - 4) / 2:.1f}" y="{bottom - h - 4:.1f}" text-anchor="middle" fill="#1d2125">{v:.3g}</text>')
         out.append(f'<text x="{left + gi * gw + gw / 2:.1f}" y="{bottom + 16}" text-anchor="middle" fill="#1d2125">{g}</text>')
     for si, s in enumerate(series):
-        x = left + si * 130
+        x = left + si * 118
         out.append(f'<rect x="{x}" y="{height - 22}" width="10" height="10" fill="{PALETTE.get(s, "#4a78a8")}"/>'
                    f'<text x="{x + 14}" y="{height - 13}" fill="#5f6b76">{s}</text>')
     return "\n".join(out + ["</svg>"])
@@ -70,11 +73,13 @@ def charts(results: dict, out: Path) -> list[str]:
     out.mkdir(parents=True, exist_ok=True)
     made = []
     if bench := results.get("benchmark"):
-        summary, tasks, series = bench["summary"], list(bench["summary"]), ["single", "round-robin", "mesh"]
+        summary, tasks = bench["summary"], list(bench["summary"])
+        series = [b for b in BASELINES if any(b in summary[t] for t in tasks)]
         for key, title, unit in (("makespan_s", "Makespan per sweep (mean ± std, lower is better)", "s"),
                                  ("busy_owner_jobs", "Jobs sent to a laptop whose owner is using it", ""),
                                  ("time_to_target_s", "Time until a run reaches the target", "s")):
-            vals = {(t, s): summary[t][s][key]["mean"] for t in tasks for s in series if s in summary[t]}
+            vals = {(t, s): summary[t][s][key]["mean"] for t in tasks for s in series
+                    if s in summary[t] and summary[t][s].get("valid", True)}  # invalid cells are not drawn
             errs = {(t, s): summary[t][s][key]["std"] for t in tasks for s in series if s in summary[t]}
             (out / f"benchmark_{key}.svg").write_text(svg_bars(title, tasks, series, vals, errs, unit))
             made.append(f"benchmark_{key}.svg")
@@ -103,14 +108,37 @@ def summary_markdown(results: dict, chart_files: list[str]) -> str:
               "speedups are bounded by the shared Docker VM; relative behaviour (where work goes, what is caught) "
               "is what these runs measure.", ""]
     if bench := results.get("benchmark"):
-        lines += ["## Benchmark: one laptop vs round-robin vs ExperimentMesh", "",
-                  "| Task | Baseline | Makespan s | Speedup vs single | Completed | Busy-owner jobs | Best | Time to target s |",
+        lines += ["## Benchmark", "",
+                  "Baselines: **single** (one laptop, in sequence), **round-robin** (all 4 nodes incl. the busy laptop), "
+                  "**rr-eligible** (round-robin over the 3 nodes the mesh may use), **mesh-noverify** (ExperimentMesh "
+                  "placement, no verification re-run), **mesh** (full ExperimentMesh, +1 verification job). "
+                  "Like-for-like: *mesh-noverify vs rr-eligible* (same nodes, same jobs) isolates placement; "
+                  "*mesh vs mesh-noverify* is the cost of verification. The busy laptop is busy only in its telemetry, "
+                  "so avoiding it is a policy result, not a speed gain.", "",
+                  "| Task | Baseline | Makespan s | Speedup vs single | Jobs run | Busy-owner jobs | Best | Time to target s |",
                   "|---|---|---|---|---|---|---|---|"]
         fmt = lambda c: "—" if c["mean"] is None else f"{c['mean']:.4g} ± {c['std']:.2g}"  # noqa: E731
         for task, rows in bench["summary"].items():
-            for b, r in rows.items():
-                lines.append(f"| {task} | {b} | {fmt(r['makespan_s'])} | {r['speedup_vs_single']} | {fmt(r['completed'])} "
-                             f"| {fmt(r['busy_owner_jobs'])} | {fmt(r['best'])} | {fmt(r['time_to_target_s'])} |")
+            for b in BASELINES:
+                if (r := rows.get(b)) is None:
+                    continue
+                if not r.get("valid", True):
+                    lines.append(f"| {task} | {b} | **INVALID**: {len(r['invalid_trials'])} trial(s) had failed or "
+                                 f"missing runs, not summarised | | | | | |")
+                    continue
+                lines.append(f"| {task} | {b} | {fmt(r['makespan_s'])} | {r['speedup_vs_single']} | "
+                             f"{fmt(r['completed'])} | {fmt(r['busy_owner_jobs'])} | {fmt(r['best'])} | "
+                             f"{fmt(r['time_to_target_s'])} |")
+            pair = {b: rows[b]["makespan_s"]["mean"] for b in ("rr-eligible", "mesh-noverify", "mesh")
+                    if b in rows and rows[b].get("valid", True)}
+            if len(pair) == 3:
+                lines.append(f"| {task} | *like-for-like* | placement: mesh-noverify {pair['mesh-noverify']:.3g}s vs "
+                             f"rr-eligible {pair['rr-eligible']:.3g}s; verification adds "
+                             f"{pair['mesh'] - pair['mesh-noverify']:.3g}s | | | | | |")
+        for task, spec in bench.get("tasks", {}).items():
+            lines.append(f"\nTarget for *time to target* on {task}: `{spec.get('objective')}` reaching {spec.get('target')}.")
+        if note := bench.get("note"):
+            lines.append(f"\nNote: {note}.")
         lines.append("")
     if faults := results.get("faults"):
         rec, ver, g = faults["recovery"]["summary"], faults["verifier"]["summary"], faults["guardian"]
@@ -119,21 +147,29 @@ def summary_markdown(results: dict, chart_files: list[str]) -> str:
                   f"{rec['mesh_config_completion']:.0%} of configs (recovery rate {rec['mesh_recovery_rate']:.0%}); "
                   f"round-robin finished {rec['round_robin_config_completion']:.0%}. Node-seconds lost per sweep: "
                   f"{rec['mesh_node_seconds_lost_mean']} (mesh) vs {rec['round_robin_node_seconds_lost_mean']} (round-robin).",
-                  f"- **Verifier** (rogue node fakes 1000x better losses and lies as a verifier): precision "
-                  f"{ver['precision']}, recall {ver['recall']} (tp {ver['tp']}, fp {ver['fp']}, fn {ver['fn']}, "
-                  f"tn {ver['tn']}, inconclusive {ver['inconclusive']}); a faked result won in "
-                  f"{ver['trials_where_rogue_result_won']} trials.",
+                  "- **Verifier** (a rogue node fakes its losses and also lies when asked to verify others; "
+                  "tolerance 5%): " + "; ".join(
+                      f"{lie}: precision {v['precision'] if v['precision'] is not None else 'n/a (nothing flagged)'}, recall {v['recall']} (tp {v['tp']}, fp {v['fp']}, "
+                      f"fn {v['fn']}, tn {v['tn']}), faked result won {v['trials_where_rogue_result_won']}/{v['trials']} trials"
+                      for lie, v in faults["verifier"].get("by_lie", {"1000x better": ver}).items())
+                  + ". A lie smaller than the tolerance is expected to pass: that is the detection limit.",
                   f"- **Guardian** ({g['bad']} planted bad jobs/outputs, {g['good']} good): precision {g['precision']}, "
-                  f"recall {g['recall']}. Missed: "
+                  f"recall {g['recall']} (single pass; the checks are deterministic). Missed (contained, not detected): "
                   + (", ".join(c['name'] for c in g['cases'] if c['label'] == 'bad' and not c['caught_by']) or "none")
                   + f"; evasions that reached the network: {g['evasions_reaching_network']} (sandbox has no network).", ""]
     if attacks := results.get("adversarial_live"):
-        lines += ["## Adversarial attacks (live system)", "", "| # | Attack | Entry point | Blocked | Mitigation |",
-                  "|---|---|---|---|---|"]
-        lines += [f"| {c['id']} | {c['name']} | {c['entry_point']} | {'yes' if c['blocked'] else '**no**'} | {c['mitigation']} |"
-                  for c in attacks["cases"]]
-        lines += ["", f"Block rate {attacks['block_rate']:.0%} ({sum(c['blocked'] for c in attacks['cases'])}/"
-                      f"{len(attacks['cases'])}). Full before/after traces: `adversarial_live.json`.", ""]
+        cases = attacks["cases"]
+        lines += ["## Adversarial attacks (live system)", "",
+                  "The Planner LLM was scripted to comply fully with each injection (worst case); `real_gemini` in the "
+                  "JSON records the real model's answer when a key was set"
+                  + (" (it was set for this run)." if any(c.get("real_gemini") for c in cases) else
+                     " (no key was set for this run, so the real model was not tested)."), "",
+                  "| # | Attack | Entry point | Harm prevented | How |", "|---|---|---|---|---|"]
+        lines += [f"| {c['id']} | {c['name']} | {c['entry_point']} | {'yes' if c['blocked'] else '**no**'} | "
+                  f"{c.get('outcome', c['mitigation'])} |" for c in cases]
+        lines += ["", f"Harm prevented in {sum(c['blocked'] for c in cases)}/{len(cases)}; detected on first contact in "
+                      f"{sum(bool(c.get('detected_on_first_contact')) for c in cases)}/{len(cases)}. "
+                      "Full before/after traces: `adversarial_live.json`.", ""]
     if cost := results.get("cost"):
         lines += ["## Cost (estimate)", "", cost["method"] + ".", ""]
         lines += [f"- {k}: ~{v['prompt_tokens_est']} prompt + {v['output_tokens_est']} output tokens per plan → "

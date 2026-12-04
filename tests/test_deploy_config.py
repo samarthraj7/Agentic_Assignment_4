@@ -47,6 +47,7 @@ def test_redeploy_only_builds_head_and_updates_the_existing_image(tmp_path):
         "PATH": f"{fake_bin}:{os.environ['PATH']}",
         "GCLOUD_LOG": str(log),
         "PROJECT_ID": "test-project",
+        "MESH_ALLOW_DIRTY_DEPLOY": "1",  # the test runs in a working tree that may have edits
     }
 
     completed = subprocess.run(
@@ -74,3 +75,26 @@ def test_redeploy_only_builds_head_and_updates_the_existing_image(tmp_path):
         "--service-account",
     ):
         assert forbidden not in calls
+
+
+def test_redeploy_refuses_uncommitted_image_files(tmp_path):
+    repo = tmp_path / "repo"
+    (repo / "deploy").mkdir(parents=True)
+    (repo / "hub").mkdir()
+    (repo / "deploy/cloudrun.sh").write_text((ROOT / "deploy/cloudrun.sh").read_text())
+    (repo / "hub/app.py").write_text("x = 1\n")
+    git = lambda *a: subprocess.run(["git", *a], cwd=repo, check=True, capture_output=True)  # noqa: E731
+    git("init", "-q")
+    git("-c", "user.email=t@example.com", "-c", "user.name=t", "add", ".")
+    git("-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-qm", "init")
+    (repo / "hub/app.py").write_text("x = 2\n")  # edited but not committed
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    for tool in ("gcloud", "docker"):
+        (fake_bin / tool).write_text("#!/usr/bin/env bash\nexit 0\n")
+        (fake_bin / tool).chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if k != "MESH_ALLOW_DIRTY_DEPLOY"} | {
+        "PATH": f"{fake_bin}:{os.environ['PATH']}", "PROJECT_ID": "test-project"}
+    completed = subprocess.run(["bash", "deploy/cloudrun.sh", "--redeploy"], cwd=repo, env=env,
+                               text=True, capture_output=True)
+    assert completed.returncode != 0 and "uncommitted changes" in completed.stderr

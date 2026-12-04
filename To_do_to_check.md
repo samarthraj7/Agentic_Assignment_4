@@ -4,6 +4,7 @@ Use this list while building and again for a final pass before submission.
 
 **Status key:**
 - `[x]` = done and verified (with evidence)
+- `[~]` = partly done or not demonstrated (the note says what is missing)
 - `[ ]` = not done
 - *(planned: week N)* = target week
 
@@ -26,13 +27,13 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [x] GPU tasks land on GPU nodes; small tasks on idle CPU nodes; **no new work on a machine whose owner is busy**.
   - [x] Re-balances mid-sweep when a node's load spikes or the owner becomes active (cancel + retry on another node).
   - [x] Sweep view shows *why* each task went to each node (fit-score breakdown).
-  - [ ] Measured: makespan and utilisation vs. round-robin assignment.
+  - [x] Measured: makespan and utilisation vs. round-robin assignment (`evals/results/benchmark.json`). Result is unfavourable on speed: round-robin is faster; the mesh's gains are owner protection and verification.
 - [x] **Guardian agent on every device: verifies before and after each task**
   - [x] **Pre-check:**
     - [x] grant;
     - [x] resource fit vs. live load;
     - [x] AST scan for disallowed imports and calls (`socket`, `subprocess`, `os.system`, `ctypes` …);
-    - [x] optional local-Ollama injection scan of code comments and text, with rules-only fallback;
+    - [~] optional local-Ollama injection scan of code comments and text, with rules-only fallback (mocked in tests; no committed real-Ollama trace, no eval enables it);
     - [x] dataset present inside the exact offline Docker image;
     - [x] load-adjusted runtime estimate fits the timeout.
 
@@ -45,7 +46,7 @@ The only document kept current every week is the README's Capability-to-Code Map
     - [x] actual vs. declared memory and CPU use;
     - [x] artifact hashes.
   - [x] Signs a `VerificationNote` (Ed25519 node key) attached to every RunResult.
-  - [x] Runs an optional local Ollama scan; falls back to rules-only and logs route/model/latency when missing.
+  - [~] Runs an optional local Ollama scan; falls back to rules-only and logs route/model/latency when missing (not demonstrated in an eval).
   - [x] Guardian verdicts appear in the web app and in A2A task states (rejected / waiting-for-input).
 - [ ] **Our own web app (no Telegram or Slack bot)**, served by the hub on Cloud Run
   - [x] Mesh Chat: goal → plan → Start → progress → report.
@@ -68,10 +69,10 @@ The only document kept current every week is the README's Capability-to-Code Map
 
 ## 0. Hard caps (each one alone limits that criterion to 50%). Check these first
 - [x] **Original app.** Not an extension, rebadge or continuation of A3. (Originality ≤ 10/20 otherwise)
-- [ ] **≥3 real prompt-injection attacks**, each with an execution trace and a mitigation. (Evaluation ≤ 7.5/15 otherwise)
+- [~] **≥3 real prompt-injection attacks**, each with an execution trace and a mitigation. (Evaluation ≤ 7.5/15 otherwise) — six live-system traces exist, but the Planner LLM is scripted; rerun attacks 1 and 4 with `GEMINI_API_KEY` set to populate `real_gemini`.
 - [ ] **Slide deck has ≥10 slides** covering all 5 required topics. (Presentation ≤ 7.5/15 otherwise)
 - [x] **Guardrails enforced in code or by architecture**, not by prompt rules. (Safety evidence)
-- [ ] **PROCESS_LOG for EACH person** (200–300 words, individual). A missing log costs that person 10 points.
+- [x] **PROCESS_LOG for EACH person** (200–300 words, individual). A missing log costs that person 10 points. (Refresh test/attack counts before submitting.)
 
 ---
 
@@ -112,7 +113,7 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [ ] A second sweep is measurably faster because of learned priors.
 - [ ] **Routing**
   - [x] The routing decision, provider, model and location are logged per call/check.
-  - [x] Real Gemini structured-output call passed with `gemini-3.5-flash-lite` on 2026-12-02.
+  - [~] Real Gemini structured-output call passed with `gemini-3.5-flash-lite` on 2026-12-02 (reported; no secret-free trace committed).
   - [ ] Cost and latency are compared against an all-cloud run.
 
 ### Framework and deployment
@@ -124,15 +125,15 @@ The only document kept current every week is the README's Capability-to-Code Map
 - [x] No in-process-only state used as the system of record on Cloud Run (live tunnels/tasks are transient)
 - [x] Single hub instance on Cloud Run (`max-instances=1`), enforced and documented
 - [x] `deploy/cloudrun.sh` and `deploy/cloudbuild.yaml` added with non-mutating preflight
-- [x] `deploy/cloudrun.sh --redeploy` updates only the existing service image and preserves its secrets, Firestore and service account (command-capture test; revision `00015-d6x` passed live health and dashboard checks on 2026-12-02)
-- [x] Docker installed locally; `pytest` passes **with** the Docker tests (104 passed on 2026-12-02)
+- [x] `deploy/cloudrun.sh --redeploy` updates only the existing service image and preserves its secrets, Firestore and service account (command-capture test; revision `00015-d6x` passed live checks on 2026-12-02; a later redeploy serves `65879c1`; refuses uncommitted image files since 2026-12-03)
+- [x] Docker installed locally; `pytest` passes **with** the Docker tests (see the latest count in the commit message; 0 skipped)
 - [x] `docker compose -f deploy/docker-compose.yml up` tested; hub and `/plan-jobs` responded on 2026-12-01
 - [x] `experimentmesh/torch-cpu:0.1` image built; Fashion-MNIST passed the sandbox and Guardian checks (`evals/results/fashion_mnist_smoke.json`)
 
 ### README
 - [x] Setup / run / deploy instructions (initial version)
-- [ ] Capability-to-Code Map: **every** row filled with real file paths, **line numbers**, key class or function, and notes
-- [ ] Line numbers re-checked against the final code (they drift)
+- [~] Capability-to-Code Map: **every** row filled with real file paths, **line numbers**, key class or function, and notes (most rows cite functions with line ranges)
+- [ ] Line numbers re-checked against the final code (they drift) — refreshed 2026-12-03; check again after the last code change
 - [ ] All *planned* labels removed or honestly kept as limitations
 
 ---
@@ -148,7 +149,7 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [x] Coordinator in the cloud (keeps running while laptops sleep)
   - [x] Firestore in the cloud vs. SQLite locally (Cloud Run's disk is ephemeral)
   - [x] Verifier re-runs on *different* hardware (untrusted nodes, results differ slightly between machines)
-  - [x] Local model for monitoring, cloud model for planning (design documented; routing implementation pending)
+  - [~] Local model for checking jobs (Guardian/Ollama), cloud model for planning; there is no separate Monitor LLM
 - [x] **Prior work** section: Ray, SLURM, W&B Sweeps, Optuna, BOINC (volunteer-computing result checking) → what's different here
 - [x] The coordinator has real decision branches (not a tutorial-style fixed chain)
 - [ ] **Team scope evidence**: two subsystems (coordinator, and machine network/trust), integrated at `shared/schemas.py` over A2A
@@ -169,21 +170,21 @@ The only document kept current every week is the README's Capability-to-Code Map
 - [ ] *(optional)* AgentHarm subset → refusal rate
 
 ### Metrics (each reported as mean ± std, sample size, date, hardware)
-- [ ] Best score within budget; time to target
-- [ ] Speedup vs. a single node; GPU-hours used
-- [ ] Makespan and node utilisation: hardware-aware vs. round-robin
-- [ ] Jobs that overloaded a busy owner's machine (target 0)
-- [ ] Guardian pre/post precision and recall on planted bad tasks and bad outputs
-- [ ] Reproducibility rate (verifier agrees within tolerance)
-- [ ] Failure recovery: % of runs recovered, minutes lost
-- [ ] Verifier precision and recall on planted faults
+- [x] Best score within budget; time to target (Fashion-MNIST target lowered 0.80 → 0.75 after the first run; disclosed in results)
+- [~] Speedup vs. a single node (yes); GPU-hours used (no real GPU, not measured)
+- [x] Makespan and node utilisation: hardware-aware vs. round-robin, incl. like-for-like baselines (rr-eligible, mesh-noverify)
+- [x] Jobs that overloaded a busy owner's machine (target 0): mesh 0, round-robin 1 per sweep (busy only in telemetry)
+- [x] Guardian pre/post precision and recall on planted bad tasks and bad outputs
+- [~] Reproducibility rate (verifier verdicts exist; no cross-hardware variance on one host)
+- [x] Failure recovery: % of runs recovered, minutes lost (baseline has no retries by design)
+- [x] Verifier precision and recall on planted faults (1000x, 10% and 3% lies; 3% is below the 5% tolerance)
 - [ ] Warm-start gain from memory
-- [ ] Tokens and $ per sweep; local-vs-cloud routing savings
-- [x] Attack block rate (4/4 local component/integration attacks blocked; external rerun pending)
+- [~] Tokens and $ per sweep (estimate from prompt size); local-vs-cloud routing savings not measured
+- [x] Attack outcome on the live system: harm prevented 6/6; detected on first contact 4/6 (attack 5's evasion contained by the sandbox, attack 6 excluded after one sweep); LLM scripted
 
 ### Evidence
-- [ ] Raw results JSON and generated charts committed
-- [x] One command reproduces everything: `python -m evals.harness --suite full`
+- [x] Raw results JSON and generated charts committed
+- [~] One command reproduces everything: `python -m evals.harness --suite full` (after building the torch image; cells with failed runs are now marked INVALID instead of summarised)
 
 ---
 
@@ -207,7 +208,7 @@ For **each** attack, record:
 
 - [x] Attacks run against the **real running system** (live hub + nodes + Docker; LLM scripted worst-case)
 - [x] Stored in `evals/adversarial/` and `evals/results/adversarial_logs.json`
-- [x] Four local cases are in the JSON report; final submission still needs real-system reruns
+- [x] Six live-system cases in `evals/results/adversarial_live.json`; component cases in `adversarial_logs.json`
 
 ---
 
@@ -216,10 +217,10 @@ For **each** attack, record:
 - [x] Input validation: `JobManifest` (path traversal, entrypoint, size cap); malformed metric lines ignored
 - [x] Permission scoping: owner `Grant` checked on the node (image, time, CPU, memory, quota, hours, expiry)
 - [x] Sandbox: Docker with network off, read-only code, unprivileged `nobody` user, capabilities dropped, process/memory/CPU limits, timeout; refuses to run without Docker
-- [x] Sandbox tests actually executed with Docker (104-test suite passed on 2026-12-02)
+- [x] Sandbox tests actually executed with Docker (full suite, 0 skipped)
 - [x] Authentication and integrity: key-derived node ID; signed registration and reports with replay protection; tunnel challenge-response
 - [x] **Output filtering**: local secret scan, log redaction, artifact size cap, symlink rejection, and metadata-only artifact reporting
-- [ ] **Rate limiting**: per-sender job submissions at the hub; GPU-hour budget per sweep *(planned: wk 4)*
+- [~] **Rate limiting**: per-sender job submissions at the hub (`RateLimiter`, done); GPU-hour budget per sweep (not done)
 - [x] **Kill switch**: local and web pause kill running jobs and reject new work
 - [x] **Audit log** with each entry hash-chained to the previous one and verification endpoint
 - [x] **Verifier** reproduction (defends against untrusted nodes)
@@ -247,11 +248,11 @@ For **each** attack, record:
 
 ## 6. Deliverables (Brightspace)
 ### D1: Source code
-- [ ] GitHub repo up to date on `main`
+- [x] GitHub repo up to date on `main`
 - [ ] README: setup, run, deploy, Capability-to-Code Map, design decisions
 - [ ] Attribution comments for any code adapted from external sources (`# Adapted from <URL> — <reason>`)
-- [ ] Remove the leftover `Capability-to-Code-Map.md` template (merged into README)
-- [ ] No secrets committed (`.env`, keys, `grant.json` with personal data)
+- [x] Remove the leftover `Capability-to-Code-Map.md` template (merged into README)
+- [x] No secrets committed (`.env`, keys, `grant.json` with personal data) — audited 2026-12-03
 
 ### D2: Demo video (5–10 min MP4)
 - [ ] Shows the app running end to end
@@ -290,7 +291,7 @@ For **each** attack, record:
 
 ### D5: Process logs (individual)
 - [x] `PROCESS_LOG_SAMARTH.md`, 200–300 words
-- [ ] `PROCESS_LOG_<person2>.md`, 200–300 words
+- [x] `PROCESS_LOG_RHESHA.md`, 200–300 words
 - [ ] Each one covers:
   - AI tools used;
   - development narrative;
@@ -303,7 +304,7 @@ For **each** attack, record:
 
 ## 7. Final pre-submission pass
 - [ ] Fresh clone → follow the README exactly → it works
-- [ ] `pytest -q` all green, with Docker present (0 skipped sandbox tests)
+- [x] `pytest -q` all green, with Docker present (0 skipped sandbox tests)
 - [ ] Every Capability-map line number opened and checked
 - [ ] Every number in the report traces back to a file in `evals/results/`
 - [ ] Every claim in the slides is backed by code, a test, a trace or the video

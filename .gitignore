@@ -7,3 +7,4 @@ __pycache__/
 node.env
 *.egg-info/
 .mesh-sim*/
+.DS_Store
