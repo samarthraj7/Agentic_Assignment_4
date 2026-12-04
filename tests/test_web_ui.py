@@ -74,3 +74,9 @@ def test_guided_start_welcome_connect_then_work_lanes():
 def test_missing_access_key_opens_a_dialog_and_retries():
     assert 'id="key-dialog"' in APP_HTML and "This hub needs its access key" in APP_HTML
     assert "r.status===401&&options?.write" in APP_HTML and "retried:true" in APP_HTML  # one retry, never a loop
+
+
+def test_background_experiment_selection_does_not_leave_the_current_page():
+    # Approvals (and every other tab) flipped back to Experiments when the page auto-selected the latest run.
+    body = APP_HTML[APP_HTML.index("async function selectSweep"):APP_HTML.index("function connectStream")]
+    assert "show(" not in body

@@ -489,7 +489,7 @@ async function selectSweep(id){if(stream)stream.close();stream=null;startingNew=
   current=await json(`/sweeps/${encodeURIComponent(id)}`);events.clear();lastSeq=0;
   for(const e of await json(`/sweeps/${encodeURIComponent(id)}/events`))ingest(e,false);
   const p=planForSweep(current);if(p){activePlan=p;renderPlan()}
-  connectStream();renderAll();show('experiments')}
+  connectStream();renderAll()}  // never switches page: auto-selection runs in the background
 function connectStream(){if(!current)return;
   stream=new EventSource(`/sweeps/${encodeURIComponent(current.sweep_id)}/stream?after=${lastSeq}`);
   stream.addEventListener('sweep',e=>ingest(JSON.parse(e.data),true));
@@ -641,7 +641,7 @@ async function decideJob(id,decision){const t=prompt('Owner approval token');if(
 document.addEventListener('click',e=>{const el=e.target.closest('[data-action],[data-prompt],[data-project],[data-sweep]');if(!el)return;
   if(el.dataset.prompt){$('#plan-goal').value=el.dataset.prompt.replace('{w}',$('#plan-job').value==='fashion_mnist'?'Fashion-MNIST':'the quick system test');$('#plan-goal').focus();return}
   if(el.dataset.project)return setProject(el.dataset.project);
-  if(el.dataset.sweep)return selectSweep(el.dataset.sweep);
+  if(el.dataset.sweep){location.hash='experiments';return selectSweep(el.dataset.sweep)}
   const id=el.dataset.id;({'ob-start':()=>obShow('connect'),'ob-skip':obClose,'ob-done':obClose,
 'ob-minus':()=>obSetCount(ob.count-1),'ob-plus':()=>obSetCount(ob.count+1),
    'ob-open':()=>{ob.open=Number(el.dataset.i);renderOnboard()},
