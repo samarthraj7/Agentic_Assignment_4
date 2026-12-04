@@ -1,0 +1,224 @@
+{
+  "suite": "physical-two-laptops",
+  "generated_at": "2026-12-04T07:29:25.451756+00:00",
+  "hub": "Cloud Run experimentmesh-hub (us-west1), FirestoreLedger; build predates commit a610fa2",
+  "laptops": [
+    {
+      "name": "Samarth-Laptop",
+      "platform": "Darwin-arm64"
+    },
+    {
+      "name": "Rhesha-Laptop",
+      "platform": "Darwin-arm64"
+    }
+  ],
+  "tests": [
+    {
+      "step": "remote job to the other laptop",
+      "pass": true,
+      "run": {
+        "job_id": "5f413012cdd4",
+        "name": "Rhesha-Laptop",
+        "platform": "Darwin-arm64",
+        "status": "completed",
+        "sandbox": "docker",
+        "duration_s": 3.531,
+        "final_loss": 1.717987,
+        "guardian": [
+          {
+            "stage": "pre",
+            "verdict": "accept",
+            "signed": true
+          },
+          {
+            "stage": "post",
+            "verdict": "pass",
+            "signed": true
+          }
+        ],
+        "reported_at": "2026-12-04T07:27:58.870951+00:00"
+      },
+      "criteria": "completed on Rhesha-Laptop in the Docker sandbox with signed pre and post Guardian notes"
+    },
+    {
+      "step": "cross-laptop sweep with verification",
+      "pass": true,
+      "sweep_id": "4bc270e9",
+      "status": "completed",
+      "best_job_id": "4bc270e9-04",
+      "assignments": [
+        {
+          "job_id": "4bc270e9-01",
+          "laptop": "Samarth-Laptop",
+          "params": {
+            "epochs": 8,
+            "lr": 0.05,
+            "sleep": 0.5
+          },
+          "reason": "score=1.2965 from speed=1.5811, availability=0.82, reliability=1; passed GPU, RAM, CPU, Docker, and owner-activity checks; learned speed factor=1 from 0 timed run(s)"
+        },
+        {
+          "job_id": "4bc270e9-02",
+          "laptop": "Rhesha-Laptop",
+          "params": {
+            "epochs": 8,
+            "lr": 0.1,
+            "sleep": 0.5
+          },
+          "reason": "score=1.2568 from speed=3.1623, availability=0.4968, reliability=0.8; passed GPU, RAM, CPU, Docker, and owner-activity checks; learned speed factor=2 from 14 timed run(s)"
+        },
+        {
+          "job_id": "4bc270e9-03",
+          "laptop": "Samarth-Laptop",
+          "params": {
+            "epochs": 8,
+            "lr": 0.2,
+            "sleep": 0.5
+          },
+          "reason": "score=0.6483 from speed=1.5811, availability=0.41, reliability=1; passed GPU, RAM, CPU, Docker, and owner-activity checks; learned speed factor=1 from 0 timed run(s)"
+        },
+        {
+          "job_id": "4bc270e9-04",
+          "laptop": "Rhesha-Laptop",
+          "params": {
+            "epochs": 8,
+            "lr": 0.3,
+            "sleep": 0.5
+          },
+          "reason": "score=0.6284 from speed=3.1623, availability=0.2484, reliability=0.8; passed GPU, RAM, CPU, Docker, and owner-activity checks; learned speed factor=2 from 14 timed run(s)"
+        }
+      ],
+      "runs": [
+        {
+          "job_id": "4bc270e9-01",
+          "name": "Samarth-Laptop",
+          "platform": "Darwin-arm64",
+          "status": "completed",
+          "sandbox": "docker",
+          "duration_s": 4.824,
+          "final_loss": 2.964832,
+          "guardian": [
+            {
+              "stage": "pre",
+              "verdict": "accept",
+              "signed": true
+            },
+            {
+              "stage": "post",
+              "verdict": "pass",
+              "signed": true
+            }
+          ],
+          "reported_at": "2026-12-04T07:28:16.247982+00:00"
+        },
+        {
+          "job_id": "4bc270e9-02",
+          "name": "Rhesha-Laptop",
+          "platform": "Darwin-arm64",
+          "status": "completed",
+          "sandbox": "docker",
+          "duration_s": 5.422,
+          "final_loss": 0.45036,
+          "guardian": [
+            {
+              "stage": "pre",
+              "verdict": "accept",
+              "signed": true
+            },
+            {
+              "stage": "post",
+              "verdict": "pass",
+              "signed": true
+            }
+          ],
+          "reported_at": "2026-12-04T07:28:16.805137+00:00"
+        },
+        {
+          "job_id": "4bc270e9-03",
+          "name": "Samarth-Laptop",
+          "platform": "Darwin-arm64",
+          "status": "completed",
+          "sandbox": "docker",
+          "duration_s": 5.735,
+          "final_loss": 0.004514,
+          "guardian": [
+            {
+              "stage": "pre",
+              "verdict": "accept",
+              "signed": true
+            },
+            {
+              "stage": "post",
+              "verdict": "pass",
+              "signed": true
+            }
+          ],
+          "reported_at": "2026-12-04T07:28:17.161388+00:00"
+        },
+        {
+          "job_id": "4bc270e9-04",
+          "name": "Rhesha-Laptop",
+          "platform": "Darwin-arm64",
+          "status": "completed",
+          "sandbox": "docker",
+          "duration_s": 4.479,
+          "final_loss": 7e-06,
+          "guardian": [
+            {
+              "stage": "pre",
+              "verdict": "accept",
+              "signed": true
+            },
+            {
+              "stage": "post",
+              "verdict": "pass",
+              "signed": true
+            }
+          ],
+          "reported_at": "2026-12-04T07:28:15.943107+00:00"
+        },
+        {
+          "job_id": "4bc270e9-04-v1",
+          "name": "Samarth-Laptop",
+          "platform": "Darwin-arm64",
+          "status": "completed",
+          "sandbox": "docker",
+          "duration_s": 5.213,
+          "final_loss": 7e-06,
+          "guardian": [
+            {
+              "stage": "pre",
+              "verdict": "accept",
+              "signed": true
+            },
+            {
+              "stage": "post",
+              "verdict": "pass",
+              "signed": true
+            }
+          ],
+          "reported_at": "2026-12-04T07:28:23.575212+00:00"
+        }
+      ],
+      "verification": [
+        {
+          "job_id": "4bc270e9-04",
+          "verdict": "reproduced",
+          "reason": "loss 7e-06 reproduced as 7e-06 on Samarth-Laptop"
+        }
+      ],
+      "criteria": "jobs on both laptops; the best result re-run on the other laptop and reproduced"
+    },
+    {
+      "step": "node loss (lid closed mid-run)",
+      "pass": null,
+      "note": "not run yet: needs a person to close a lid"
+    },
+    {
+      "step": "kill switch on the worker laptop",
+      "pass": null,
+      "note": "not run yet: needs the worker to run mesh pause"
+    }
+  ],
+  "found": "GET /sweeps/{id}/events and GET /audit?node_id=\u2026 returned 500 on the live hub (Firestore composite index missing); fixed in hub/ledger.py, pending redeploy"
+}

@@ -200,10 +200,13 @@ class FirestoreLedger:
         return stored
 
     def list_sweep_events(self, sweep_id: str, after: int = 0, limit: int = 5000) -> list[dict]:
-        from google.cloud import firestore
-        query = (self._db.collection("sweep_events").where("sweep_id", "==", sweep_id)
-                 .where("seq", ">", after).order_by("seq").limit(limit))
-        return [doc.to_dict() for doc in query.stream()]
+        # Equality-only query: an equality + range + order_by query needs a composite index, and without one
+        # Firestore rejects it (the live dashboard's event history returned 500 on 2026-12-04).
+        # ponytail: filters and sorts one sweep's events in memory; add the composite index if sweeps grow huge.
+        docs = self._db.collection("sweep_events").where("sweep_id", "==", sweep_id).stream()
+        events = sorted((d for d in (doc.to_dict() for doc in docs) if d.get("seq", 0) > after),
+                        key=lambda d: d["seq"])
+        return events[:limit]
 
     def add_audit(self, entry: dict) -> None:
         self._db.collection("audit").document(f"{entry['seq']:012d}").create(entry)  # create() never overwrites
@@ -214,9 +217,10 @@ class FirestoreLedger:
         return docs[0].to_dict() if docs else None
 
     def list_audit(self, after: int = 0, limit: int = 500, node_id: str | None = None) -> list[dict]:
+        if node_id:  # equality-only, then filter in memory: range + equality would need a composite index
+            docs = (d.to_dict() for d in self._db.collection("audit").where("node_id", "==", node_id).stream())
+            return sorted((d for d in docs if d["seq"] > after), key=lambda d: d["seq"])[:limit]
         query = self._db.collection("audit").where("seq", ">", after)
-        if node_id:
-            query = query.where("node_id", "==", node_id)
         return [d.to_dict() for d in query.order_by("seq").limit(limit).stream()]
 
 
