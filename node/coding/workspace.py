@@ -72,7 +72,7 @@ class WorkspaceManager:
         return path
 
     def changed_files(self, path: Path) -> list[str]:
-        names = _git(["status", "--porcelain"], path).splitlines()
+        names = _git(["status", "--porcelain", "--untracked-files=all"], path).splitlines()
         return [line[3:] for line in names if len(line) > 3]
 
     def commit_and_push(self, path: Path, task: CodingTask) -> str:

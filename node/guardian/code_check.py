@@ -23,17 +23,20 @@ def _git(path: Path, *args: str) -> subprocess.CompletedProcess[bytes]:
 def check_coding_diff(task: CodingTask, node_id: str, workspace: Path, grant: Grant) -> VerificationNote:
     """Fail closed on unexpected paths, large diffs, secrets, network code, CI, links, or weakened tests."""
     checks: list[GuardianCheck] = []
-    status = _git(workspace, "status", "--porcelain=v1", "-z")
+    # -uall lists every new file: without it git reports a new folder as just "src/", which never matches the
+    # task's allowed files and rejected correct work (seen on the first live coding run, 2026-12-04).
+    status = _git(workspace, "status", "--porcelain=v1", "-z", "--untracked-files=all")
     if status.returncode:
         return VerificationNote(job_id=task.task_id, node_id=node_id, stage="post", verdict="fail",
                                 reason="Guardian could not inspect the Git working tree")
     entries = [item for item in status.stdout.split(b"\0") if item]
     names = []
-    for item in entries:
-        raw = item[3:] if len(item) > 3 else b""
-        if b" -> " in raw:
-            raw = raw.split(b" -> ", 1)[1]
-        names.append(raw.decode("utf-8", errors="replace"))
+    i = 0
+    while i < len(entries):
+        item = entries[i]
+        names.append(item[3:].decode("utf-8", errors="replace"))
+        # with -z a rename or copy ("R  new\0old") is followed by its old path as a separate entry
+        i += 2 if item[:1] in (b"R", b"C") else 1
 
     allowed = set(task.allowed_files)
     unexpected = sorted(name for name in names if allowed and name not in allowed)

@@ -24,3 +24,34 @@ def test_coding_evaluation_accepts_only_secret_free_two_laptop_trace(tmp_path):
     path.write_text(json.dumps({"tasks": tasks}))
     with pytest.raises(ValueError, match="forbidden"):
         evaluate(path)
+
+
+def test_guardian_accepts_allowed_files_inside_a_new_folder_and_names_the_extra_ones(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    # First live run: the files the task allowed lived in a new src/ folder, git reported only "src/",
+    # and the Guardian rejected correct work.
+    import subprocess
+    from node.daemon import load_grant
+    from node.guardian.code_check import check_coding_diff
+    from shared.schemas import CodingTask
+    git = lambda *a: subprocess.run(["git", *a], cwd=repo, check=True, capture_output=True)  # noqa: E731
+    git("init", "-q")
+    (repo / "README.md").write_text("x\n")
+    git("add", ".")
+    git("-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-qm", "init")
+    (repo / "src").mkdir()
+    (repo / "src" / "game.js").write_text("export const board = [];\n")
+    (repo / "src" / "game.test.js").write_text("test('x', () => {});\n")
+    task = CodingTask.model_validate({
+        "task_id": "t-0", "plan_id": "p", "repo": "o/r", "title": "logic", "instructions": "x",
+        "acceptance_command": ["npm", "test"], "agent": "claude-code", "task_index": 0, "total_tasks": 2,
+        "base_branch": "main", "run_branch": "mesh/p", "allowed_files": ["src/game.js", "src/game.test.js"]})
+    grant = load_grant(tmp_path / "home", "owner").model_copy(update={
+        "coding": True, "coding_agents": ["claude-code"], "allowed_repos": ["o/r"]})
+    ok = check_coding_diff(task, "n", repo, grant)
+    assert ok.verdict != "fail", [c.detail for c in ok.checks if not c.passed]
+    (repo / "checkers.py").write_text("print('leftover')\n")
+    bad = check_coding_diff(task, "n", repo, grant)
+    files = next(c for c in bad.checks if c.name == "allowed-files")
+    assert bad.verdict == "fail" and "checkers.py" in files.detail and "src/" not in files.detail.replace("src/game", "")
