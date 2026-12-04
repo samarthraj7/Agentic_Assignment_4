@@ -32,7 +32,8 @@ def test_coding_mode_web_plan_approval_and_live_chain(tmp_path):
 
     async def context(repo, branch):
         assert (repo, branch) == ("owner/demo", "main")
-        return {"tree": ["app.py", "test_app.py"], "readme": "demo", "empty": False}
+        return {"tree": ["app.py", "test_app.py"], "readme": "demo", "empty": False,
+                "base_sha": "b" * 40}
 
     async def runner(thread_id, plan):
         calls.append((thread_id, plan))
@@ -54,6 +55,7 @@ def test_coding_mode_web_plan_approval_and_live_chain(tmp_path):
                 "github": {"repo": "owner/demo", "collaborators": ["owner"]},
             })).json()
             assert created["kind"] == "coding" and created["status"] == "awaiting-approval"
+            assert created["repo_context"]["base_sha"] == "b" * 40
             assert created["plan"]["tasks"][1]["agent"] == "codex"
             assert calls == []
 

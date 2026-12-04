@@ -12,6 +12,7 @@ from __future__ import annotations
 import base64
 import os
 import re
+from urllib.parse import quote
 
 import httpx
 
@@ -89,11 +90,23 @@ async def read_repo_context(repo: str, base_branch: str = "main", token: str | N
     client = client or httpx.AsyncClient(base_url=API, headers=_headers(token), timeout=15)
     try:
         response = await client.get(f"/repos/{repo}/contents", params={"ref": base_branch})
-        if response.status_code == 409:  # GitHub: empty repository
-            return {"tree": [], "readme": "", "empty": True}
+        message = ""
+        if response.status_code == 404:
+            try:
+                message = str(response.json().get("message", ""))
+            except (TypeError, ValueError):
+                pass
+        if response.status_code == 409 or (response.status_code == 404 and "empty" in message.lower()):
+            return {"tree": [], "readme": "", "empty": True, "base_sha": None}
         if response.status_code != 200:
             raise ValueError(f"cannot read {repo} branch {base_branch} ({response.status_code})")
         entries = response.json()
+        branch = await client.get(f"/repos/{repo}/branches/{quote(base_branch, safe='')}")
+        if branch.status_code != 200:
+            raise ValueError(f"cannot pin {repo} branch {base_branch} ({branch.status_code})")
+        base_sha = str((branch.json().get("commit") or {}).get("sha", ""))
+        if not re.fullmatch(r"[0-9a-f]{40}", base_sha):
+            raise ValueError(f"GitHub returned an invalid commit SHA for {repo} branch {base_branch}")
         tree = [str(item.get("name", "")) for item in entries if isinstance(item, dict)]
         readme = ""
         readme_item = next((item for item in entries if str(item.get("name", "")).lower().startswith("readme")), None)
@@ -101,7 +114,7 @@ async def read_repo_context(repo: str, base_branch: str = "main", token: str | N
             raw = await client.get(readme_item["url"])
             if raw.status_code == 200:
                 readme = base64.b64decode(raw.json().get("content", "")).decode("utf-8", errors="replace")
-        return {"tree": tree, "readme": readme[:12_000], "empty": not tree}
+        return {"tree": tree, "readme": readme[:12_000], "empty": False, "base_sha": base_sha}
     finally:
         if own:
             await client.aclose()

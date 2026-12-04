@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import time
+import re
 from collections.abc import Awaitable, Callable
 
 import httpx
@@ -56,9 +57,12 @@ class ChainReporter:
 
 async def run_chain(plan_id: str, repo: str, base_branch: str, specs: list[CodingTaskSpec], hub: str,
                     dispatch: Dispatch | None = None, get_nodes=None, event: Event | None = None,
-                    reporter: ChainReporter | None = None) -> CodingChainResult:
+                    reporter: ChainReporter | None = None,
+                    base_sha: str | None = None) -> CodingChainResult:
     if not 1 <= len(specs) <= 8:
         raise ValueError("coding chain requires 1 to 8 tasks")
+    if base_sha is not None and not re.fullmatch(r"[0-9a-f]{40}", base_sha):
+        raise ValueError("base_sha must be a full Git commit SHA")
     from cli.mesh import submit_coding
     dispatch = dispatch or (lambda task, node_id: submit_coding(task, node_id, hub))
     get_nodes = get_nodes or (lambda: _nodes(hub))
@@ -71,10 +75,12 @@ async def run_chain(plan_id: str, repo: str, base_branch: str, specs: list[Codin
 
     run_branch = f"mesh/{plan_id}"
     results: list[CodingResult] = []
-    expected_sha = None
+    # An existing repository starts task 0 from the exact approved base commit on the run branch.
+    # Only a repository with no base commit may let task 0 create `main`.
+    expected_sha = base_sha
     last_node = None
     await reporter.save({"plan_id": plan_id, "kind": "coding", "repo": repo, "branch": run_branch,
-                         "status": "running", "tasks": [], "created_at": time.time()})
+                         "base_sha": base_sha, "status": "running", "tasks": [], "created_at": time.time()})
     for index, spec in enumerate(specs):
         nodes = eligible_nodes(await get_nodes(), repo)
         ordered = [node for node in nodes if node["node_id"] != last_node] + [

@@ -79,6 +79,30 @@ def test_chain_requires_different_laptop_for_final_check():
     assert eligible_nodes([{**nodes[0], "online": False}], "owner/demo") == []
 
 
+def test_existing_repository_pins_task_zero_to_main_head_on_run_branch():
+    nodes = [_node("a", "Laptop A"), _node("b", "Laptop B")]
+    base_sha = "d" * 40
+    seen = []
+
+    async def dispatch(task, node_id):
+        seen.append((task, node_id))
+        sha = task.expected_sha if task.verification_only else "e" * 40
+        return CodingResult(task_id=task.task_id, plan_id=task.plan_id, node_id=node_id,
+                            agent=task.agent, status="completed", branch=task.run_branch,
+                            expected_sha=task.expected_sha, commit_sha=sha, test_passed=True)
+
+    result = asyncio.run(run_chain("existing", "owner/demo", "main", [
+        CodingTaskSpec(title="feature", instructions="add it", allowed_files=["app.py"],
+                       acceptance_command=["pytest", "-q"]),
+    ], "http://unused", dispatch=dispatch, get_nodes=lambda: asyncio.sleep(0, result=nodes),
+       reporter=Reporter(), base_sha=base_sha))
+    first = seen[0][0]
+    assert result.status == "completed"
+    assert first.task_index == 0 and first.setup_task is False
+    assert first.expected_sha == base_sha and first.run_branch == "mesh/existing"
+    assert first.base_branch == "main"
+
+
 def test_coding_run_endpoints_reuse_durable_ledger(tmp_path):
     ledger = SqliteLedger(str(tmp_path / "mesh.db"))
     app = create_app(ledger, hub_token="secret")

@@ -36,7 +36,8 @@ class WebCodingPlanner:
         async def runner(plan):
             if self.runner:
                 return await self.runner(thread_id, plan)
-            return (await run_chain(thread_id, plan.repo, plan.base_branch, plan.tasks, self.hub)).model_dump()
+            return (await run_chain(thread_id, plan.repo, plan.base_branch, plan.tasks, self.hub,
+                                    base_sha=context.get("base_sha"))).model_dump()
         state = await start_or_resume_coding(thread_id, self._llm(), runner, db=self.db, inputs={
             "goal": goal.strip(), "repo": github["repo"], "base_branch": base_branch,
             "repo_tree": context["tree"], "readme": context["readme"], "empty_repo": context["empty"],
@@ -44,7 +45,8 @@ class WebCodingPlanner:
         now = time.time()
         record = {"thread_id": thread_id, "kind": "coding", "project_type": "coding",
                   "goal": goal.strip(), "github": github, "base_branch": base_branch,
-                  "repo_context": {"tree": context["tree"], "empty": context["empty"]},
+                  "repo_context": {"tree": context["tree"], "empty": context["empty"],
+                                   "base_sha": context.get("base_sha")},
                   "plan": state.get("plan"), "plan_problems": state.get("plan_problems", []),
                   "status": "awaiting-approval" if "__interrupt__" in state else state.get("status", "planned"),
                   "created_at": now, "updated_at": now}
@@ -77,7 +79,9 @@ class WebCodingPlanner:
         async def runner(plan):
             if self.runner:
                 return await self.runner(thread_id, plan)
-            return (await run_chain(thread_id, plan.repo, plan.base_branch, plan.tasks, self.hub)).model_dump()
+            context = record.get("repo_context") or {}
+            return (await run_chain(thread_id, plan.repo, plan.base_branch, plan.tasks, self.hub,
+                                    base_sha=context.get("base_sha"))).model_dump()
         try:
             state = await start_or_resume_coding(thread_id, self._llm(), runner, db=self.db, resume=answer)
             updated = {**record, "status": state.get("status", "failed"), "outcome": state.get("outcome"),
