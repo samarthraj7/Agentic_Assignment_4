@@ -30,7 +30,8 @@ from node.guardian.local_llm import OllamaGuard
 from node.coding.runner import execute_coding_task
 from node.coding.workspace import WorkspaceManager
 from node.telemetry import collect_telemetry, load_simulated_profile
-from shared.schemas import ApprovalRequest, Grant, JobManifest, RunResult, Telemetry, VerificationNote, wire_safe
+from shared.schemas import (ApprovalRequest, CodingTask, Grant, JobManifest, RunResult, Telemetry,
+                            VerificationNote, wire_safe)
 from shared.card_trust import sign_card
 from shared.signing import load_or_create_key, node_id_for, public_b64, sign
 
@@ -133,6 +134,33 @@ class NodeDaemon:
                 "decision": "denied", "token": self.grant.approval_token,
                 "reason": "owner approval timed out",
             })
+        return approval.model_copy(update={"status": "denied", "reason": "owner approval timed out"})
+
+    async def request_coding_approval(self, task: CodingTask, on_created) -> ApprovalRequest:
+        """Reuse the existing owner-token approval channel for every coding task."""
+        now = time.time()
+        approval = ApprovalRequest(
+            approval_id=uuid.uuid4().hex, job_id=task.task_id, node_id=self.node_id, node_name=self.name,
+            image=f"coding:{task.agent}", cpus=0, mem_gb=0, timeout_s=task.timeout_s,
+            code_sha256=hashlib.sha256(task.model_dump_json().encode()).hexdigest(),
+            created_at=now, expires_at=now + float(os.environ.get("MESH_APPROVAL_TIMEOUT", "900")),
+            token_sha256=hashlib.sha256(self.grant.approval_token.encode()).hexdigest(),
+            kind="coding-task", repo=task.repo, title=task.title, agent=task.agent,
+        )
+        response = await self.http.post(
+            f"{self.hub_url}/approvals",
+            json={"node_id": self.node_id, **self._signed({"approval": approval.model_dump()})},
+        )
+        response.raise_for_status()
+        await on_created(approval)
+        interval = max(0.05, float(os.environ.get("MESH_APPROVAL_POLL_INTERVAL", "1")))
+        while time.time() < approval.expires_at:
+            response = await self.http.get(f"{self.hub_url}/approvals/{approval.approval_id}")
+            response.raise_for_status()
+            current = ApprovalRequest.model_validate(response.json())
+            if current.status != "pending":
+                return current
+            await asyncio.sleep(interval)
         return approval.model_copy(update={"status": "denied", "reason": "owner approval timed out"})
 
     @property
@@ -283,8 +311,9 @@ class NodeDaemon:
         executor = self.executor = MeshNodeExecutor(
             self.node_id, self.grant, report=self.report, guardian=guardian, sign_note=sign_note,
             request_approval=self.request_approval, is_paused=lambda: self.paused,
-            run_coding=lambda task: execute_coding_task(
-                task, self.node_id, self.grant, WorkspaceManager(self.home / "workspaces")))
+            request_coding_approval=self.request_coding_approval,
+            run_coding=lambda task, stop: execute_coding_task(
+                task, self.node_id, self.grant, WorkspaceManager(self.home / "workspaces"), stop_event=stop))
         pause_watch = asyncio.create_task(self._pause_watch())
         grant_watch = asyncio.create_task(self._grant_watch())
         server = uvicorn.Server(uvicorn.Config(build_app(self.card, executor), host="127.0.0.1",

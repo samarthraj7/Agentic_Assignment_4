@@ -177,6 +177,7 @@ class CodingResult(BaseModel):
     input_tokens: int = Field(default=0, ge=0)
     output_tokens: int = Field(default=0, ge=0)
     guardian_note: VerificationNote | None = None
+    approval_id: str | None = None
 
 
 class CodingTaskSpec(BaseModel):
@@ -321,6 +322,10 @@ class ApprovalRequest(BaseModel):
     expires_at: float
     decided_at: float | None = None
     token_sha256: str = Field(default="", repr=False)
+    kind: Literal["job", "coding-task"] = "job"
+    repo: str = ""
+    title: str = ""
+    agent: Literal["claude-code", "codex"] | None = None
 
     def public_dump(self) -> dict:
         return self.model_dump(exclude={"token_sha256"})

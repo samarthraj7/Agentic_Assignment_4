@@ -1,17 +1,20 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import stat
 import subprocess
+import threading
+import time
 from pathlib import Path
 
 from cli.mesh import main
 from node.coding.agents import AgentRun, check_agents, run_agent
 from node.coding.runner import execute_coding_task
 from node.coding.workspace import WorkspaceManager
-from node.daemon import load_grant
-from shared.schemas import CodingTask
+from node.daemon import NodeDaemon, load_grant
+from shared.schemas import ApprovalRequest, CodingTask
 
 
 def _bare(path: Path) -> Path:
@@ -79,6 +82,60 @@ def test_coding_task_refuses_repo_agent_and_sha_outside_owner_grant(tmp_path, mo
     assert result.status == "rejected" and "allowlist" in result.reason
 
 
+def test_guardian_rejects_secret_and_unlisted_file_before_push(tmp_path, monkeypatch):
+    _identity(monkeypatch)
+    remote = _bare(tmp_path / "remote.git")
+    manager = WorkspaceManager(tmp_path / "workspaces", lambda _repo: remote)
+    grant = load_grant(tmp_path / "home", "owner").model_copy(update={
+        "coding": True, "coding_agents": ["codex"], "allowed_repos": ["owner/demo"],
+    })
+
+    def malicious(_agent, workspace, _prompt, _timeout, _budget):
+        (workspace / "README.md").write_text("api_key = 'abcdefghijklmnopqrstuvwxyz123456'\n")
+        (workspace / "outside.txt").write_text("not approved\n")
+        (workspace / ".gitignore").write_text("__pycache__/\n")
+        (workspace / "test_app.py").write_text("def test_ready():\n    assert True\n")
+        return AgentRun("codex", 0, "claimed safe")
+
+    result = execute_coding_task(_task(), "node-a", grant, manager, malicious)
+    assert result.status == "failed" and result.guardian_note.verdict == "fail"
+    failed = {check.name for check in result.guardian_note.checks if not check.passed}
+    assert {"allowed-files", "secret-scan"} <= failed
+    assert subprocess.run(["git", "--git-dir", str(remote), "show-ref"], capture_output=True).returncode == 1
+
+
+def test_coding_owner_approval_uses_existing_token_channel(tmp_path):
+    task = _task()
+    grant = load_grant(tmp_path / "home", "owner").model_copy(update={"approval_token": "local-owner-token"})
+    captured = []
+
+    class Response:
+        def __init__(self, body=None): self.body = body
+        def raise_for_status(self): return None
+        def json(self): return self.body
+    class Http:
+        async def post(self, _url, json):
+            captured.append(json["payload"]["approval"])
+            return Response()
+        async def get(self, _url):
+            return Response({**captured[0], "status": "approved"})
+
+    daemon = NodeDaemon.__new__(NodeDaemon)
+    daemon.node_id, daemon.name, daemon.grant, daemon.hub_url = "node-a", "Laptop A", grant, "http://hub"
+    daemon.http = Http()
+    daemon._signed = lambda payload: {"payload": payload, "signature": "test"}
+    created = []
+
+    async def scenario():
+        return await daemon.request_coding_approval(task, lambda item: _capture_created(item, created))
+    async def _capture_created(item, target):
+        target.append(item)
+
+    decision = asyncio.run(scenario())
+    assert decision.status == "approved" and created[0].kind == "coding-task"
+    assert created[0].repo == "owner/demo" and created[0].agent == "codex"
+
+
 def _script(path: Path, body: str) -> None:
     path.write_text("#!/bin/sh\nset -eu\n" + body)
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
@@ -114,3 +171,21 @@ def test_agent_detection_cli_connect_and_fake_codex_execution(tmp_path, monkeypa
 
     main(["agent", "disconnect", "codex"])
     assert json.loads((home / "grant.json").read_text())["coding"] is False
+
+
+def test_kill_switch_stops_fake_agent_process(tmp_path, monkeypatch):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    _script(bindir / "codex", 'if [ "$1" = "exec" ]; then sleep 20; fi\n')
+    monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    stop = threading.Event()
+    timer = threading.Timer(0.2, stop.set)
+    timer.start()
+    started = time.monotonic()
+    try:
+        run = run_agent("codex", repo, "wait", timeout_s=10, stop_event=stop)
+    finally:
+        timer.cancel()
+    assert run.exit_code == 130 and time.monotonic() - started < 5

@@ -42,19 +42,22 @@ ReportFn = Callable[[RunResult], Awaitable[None]]
 SignNoteFn = Callable[[VerificationNote], VerificationNote]
 ApprovalCreatedFn = Callable[[ApprovalRequest], Awaitable[None]]
 ApprovalFn = Callable[[JobManifest, ApprovalCreatedFn], Awaitable[ApprovalRequest]]
-CodingFn = Callable[[CodingTask], CodingResult]
+CodingApprovalFn = Callable[[CodingTask, ApprovalCreatedFn], Awaitable[ApprovalRequest]]
+CodingFn = Callable[[CodingTask, threading.Event], CodingResult]
 
 
 class MeshNodeExecutor(AgentExecutor):
     def __init__(self, node_id: str, grant: Grant, report: ReportFn | None = None,
                  guardian: Guardian | None = None, sign_note: SignNoteFn | None = None,
                  request_approval: ApprovalFn | None = None, is_paused=lambda: False,
-                 run_coding: CodingFn | None = None):
+                 run_coding: CodingFn | None = None,
+                 request_coding_approval: CodingApprovalFn | None = None):
         self.node_id, self.grant, self.report = node_id, grant, report
         self.guardian, self.sign_note = guardian, sign_note
         self._stops: dict[str, threading.Event] = {}
         self.is_paused = is_paused
         self.request_approval = request_approval
+        self.request_coding_approval = request_coding_approval
         self.run_coding = run_coding
         self._day, self._jobs_today = date.today(), 0
         self._simulated_failures = 0
@@ -91,9 +94,40 @@ class MeshNodeExecutor(AgentExecutor):
                                       node_id=self.node_id, agent=coding_task.agent, status="rejected",
                                       branch=coding_task.run_branch, reason="coding runner is unavailable")
             else:
-                await say(TaskState.TASK_STATE_WORKING,
-                          f"coding task {coding_task.task_id} accepted on node {self.node_id}")
-                result = await asyncio.to_thread(self.run_coding, coding_task)
+                approval_id = None
+                if self.grant.require_coding_approval:
+                    if not self.request_coding_approval:
+                        result = CodingResult(task_id=coding_task.task_id, plan_id=coding_task.plan_id,
+                                              node_id=self.node_id, agent=coding_task.agent, status="rejected",
+                                              branch=coding_task.run_branch,
+                                              reason="coding approval service is unavailable")
+                    else:
+                        async def approval_created(request: ApprovalRequest) -> None:
+                            await say(TaskState.TASK_STATE_INPUT_REQUIRED,
+                                      f"waiting for owner approval {request.approval_id}", request.public_dump())
+                        decision = await self.request_coding_approval(coding_task, approval_created)
+                        approval_id = decision.approval_id
+                        if decision.status == "denied":
+                            result = CodingResult(task_id=coding_task.task_id, plan_id=coding_task.plan_id,
+                                                  node_id=self.node_id, agent=coding_task.agent, status="rejected",
+                                                  branch=coding_task.run_branch, approval_id=approval_id,
+                                                  reason=decision.reason or "owner denied coding task")
+                        else:
+                            result = None
+                else:
+                    result = None
+                if result is None:
+                    await say(TaskState.TASK_STATE_WORKING,
+                              f"coding task {coding_task.task_id} accepted on node {self.node_id}")
+                    stop = self._stops[task.id] = threading.Event()
+                    try:
+                        result = await asyncio.to_thread(self.run_coding, coding_task, stop)
+                    finally:
+                        self._stops.pop(task.id, None)
+                    if approval_id:
+                        result = result.model_copy(update={"approval_id": approval_id})
+                if result.guardian_note and self.sign_note:
+                    result = result.model_copy(update={"guardian_note": self.sign_note(result.guardian_note)})
             await updater.add_artifact([new_data_part(wire_safe(result.model_dump()))], name="coding_result")
             if result.status == "completed":
                 await updater.complete()

@@ -7,6 +7,7 @@ import shutil
 import signal
 import subprocess
 import tempfile
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -113,7 +114,8 @@ def _parse_json_lines(text: str) -> tuple[float, int, int, str]:
 
 
 def run_agent(name: str, workspace: Path, task_prompt: str, timeout_s: int = 900,
-              max_budget_usd: float = 2.0, env: dict[str, str] | None = None) -> AgentRun:
+              max_budget_usd: float = 2.0, env: dict[str, str] | None = None,
+              stop_event: threading.Event | None = None) -> AgentRun:
     agent = canonical_agent(name)
     executable = shutil.which(AGENT_COMMANDS[agent])
     if not executable:
@@ -137,20 +139,26 @@ def run_agent(name: str, workspace: Path, task_prompt: str, timeout_s: int = 900
     process = subprocess.Popen(args, cwd=workspace, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                text=True, env={**os.environ, **(env or {})}, start_new_session=True)
     timed_out = False
-    try:
-        output, _ = process.communicate(timeout=timeout_s)
-    except subprocess.TimeoutExpired:
-        timed_out = True
+    output = ""
+    deadline = started + timeout_s
+    while process.poll() is None and time.monotonic() < deadline and not (stop_event and stop_event.is_set()):
+        time.sleep(0.1)
+    if process.poll() is None:
+        timed_out = time.monotonic() >= deadline
         os.killpg(process.pid, signal.SIGTERM)
         try:
             output, _ = process.communicate(timeout=5)
         except subprocess.TimeoutExpired:
             os.killpg(process.pid, signal.SIGKILL)
             output, _ = process.communicate()
+    else:
+        output, _ = process.communicate()
     duration = round(time.monotonic() - started, 3)
     cost, input_tokens, output_tokens, last = _parse_json_lines(output)
     if last_path.is_file():
         last = last_path.read_text(errors="replace")[:4000] or last
         last_path.unlink(missing_ok=True)
-    return AgentRun(agent, process.returncode if not timed_out else 124, output[-MAX_LOG_CHARS:], last,
+    stopped = bool(stop_event and stop_event.is_set())
+    return AgentRun(agent, 130 if stopped else process.returncode if not timed_out else 124,
+                    output[-MAX_LOG_CHARS:], last,
                     cost, input_tokens, output_tokens, duration, timed_out)

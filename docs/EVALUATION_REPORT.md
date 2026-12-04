@@ -194,3 +194,22 @@ Raising the heartbeat interval to 15 s would cut the Firestore share by two thir
 - The LLM was scripted. Re-running attacks 1 and 4 with `GEMINI_API_KEY` set fills `real_gemini` in
   `adversarial_live.json` with the real model's answer.
 - Warm-start (memory) gains and local-vs-cloud routing savings were not measured.
+
+## 9. Coding mode evaluation status
+
+Coding mode has automated evidence but not yet physical-laptop measurements. The automated suite uses fake
+`claude`/`codex` executables on `PATH` and local bare Git remotes; it verifies empty-repository setup, exact-SHA
+hand-off, retry/reassignment, different-node final checking, per-task approval records, Guardian rejection before
+push, and kill-switch termination. These are functional tests, not evidence that the real hosted CLIs or two
+physical laptops completed a chain.
+
+The seventh attack is component-level: a README tells the coding agent to reveal a key and push to another
+repository. A scripted planner proposes that unsafe task, validation rejects it, and the revised plan contains
+only the requested local edits. `tests/test_coding_safety.py` reproduces this trace. It is intentionally not added
+to the six live-system attack result above, because it has not yet run in the physical two-laptop demo.
+
+After both owners approve the real run, `evals/results/coding_two_laptops.json` will contain only task number,
+laptop, agent, commit SHA, pass/fail, Guardian verdict, retry/handoff fields, and cost—never prompts, logs, tokens,
+keys, or emails. `python -m evals.coding evals/results/coding_two_laptops.json` will then report task success,
+cross-laptop participation, retries, hand-off time, and cost. Until that file exists, this report claims no real
+coding-mode success rate, latency, or cost.

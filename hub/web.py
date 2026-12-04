@@ -602,9 +602,9 @@ function renderComputers(){$('#my-computers').innerHTML=nodes.length?nodes.map(n
   :'<div class="card empty">No computers connected. See Connect to add one.</div>'}
 function renderApprovals(){const pending=approvals.filter(a=>a.status==='pending'),cnt=$('#approval-count');cnt.hidden=!pending.length;cnt.textContent=pending.length;
   $('#approvals').innerHTML=pending.length?pending.map(a=>`<div class="card" data-id="${esc(a.approval_id)}"><div class="card-head"><div><h2>${esc(a.job_id)}</h2>
-   <p>on ${esc(a.node_name)} · ${esc(a.image)}</p></div>${badge('input-required')}</div><div class="card-body">
-   <p>Asks for ${esc(a.cpus)} CPU · ${esc(a.mem_gb)} GB · ${esc(a.timeout_s)} s. Lower the limits below to approve with less.</p>
-   <div class="limits"><input name="cpus" type="number" min=".1" step=".1" placeholder="CPUs" aria-label="CPUs"><input name="mem_gb" type="number" min=".1" step=".1" placeholder="GB" aria-label="Memory GB">
+   <p>on ${esc(a.node_name)} · ${a.kind==='coding-task'?`${esc(a.agent)} · ${esc(a.repo)}`:esc(a.image)}</p></div>${badge('input-required')}</div><div class="card-body">
+   <p>${a.kind==='coding-task'?`Approve coding task: <strong>${esc(a.title)}</strong>. The node will check the diff before it commits or pushes.`:`Asks for ${esc(a.cpus)} CPU · ${esc(a.mem_gb)} GB · ${esc(a.timeout_s)} s. Lower the limits below to approve with less.`}</p>
+   <div class="limits" ${a.kind==='coding-task'?'hidden':''}><input name="cpus" type="number" min=".1" step=".1" placeholder="CPUs" aria-label="CPUs"><input name="mem_gb" type="number" min=".1" step=".1" placeholder="GB" aria-label="Memory GB">
    <input name="timeout_s" type="number" min="1" placeholder="Seconds" aria-label="Seconds"></div>
    <div class="row" style="margin-top:10px"><button class="primary" type="button" data-action="approve-job" data-id="${esc(a.approval_id)}">Approve</button>
    <button class="danger" type="button" data-action="deny-job" data-id="${esc(a.approval_id)}">Deny</button></div></div></div>`).join('')
