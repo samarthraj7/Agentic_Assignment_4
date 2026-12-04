@@ -36,6 +36,16 @@ class WorkspaceManager:
     def path_for(self, repo: str) -> Path:
         return self.root / repo.replace("/", "__")
 
+    @staticmethod
+    def _discard_leftovers(path: Path) -> None:
+        """Start every task from a clean folder. A failed or rejected attempt leaves its edits and new files
+        behind, and the next checkout of a commit containing those paths aborts ("untracked working tree files
+        would be overwritten"; first live coding run, 2026-12-04). Only the node writes here and every
+        accepted change has already been pushed, so nothing worth keeping is lost."""
+        if subprocess.run(["git", "rev-parse", "--verify", "HEAD"], cwd=path, capture_output=True).returncode == 0:
+            _git(["reset", "--hard", "HEAD"], path)
+        _git(["clean", "-ffdx"], path)
+
     def prepare(self, task: CodingTask) -> Path:
         path = self.path_for(task.repo)
         remote = self.remote_url(task.repo)
@@ -47,6 +57,7 @@ class WorkspaceManager:
         elif not (path / ".git").is_dir():
             raise WorkspaceError("workspace exists but is not a Git repository")
         _git(["fetch", "--prune", "origin"], path)
+        self._discard_leftovers(path)
 
         if task.setup_task:
             remote_main = subprocess.run(["git", "rev-parse", "--verify", "refs/remotes/origin/main"],
@@ -62,10 +73,7 @@ class WorkspaceManager:
         if not task.expected_sha or not re.fullmatch(r"[0-9a-f]{7,64}", task.expected_sha):
             raise WorkspaceError("a non-setup task requires an expected commit SHA")
         _git(["cat-file", "-e", f"{task.expected_sha}^{{commit}}"], path)
-        if task.task_index == 1:
-            _git(["checkout", "-B", task.run_branch, task.expected_sha], path)
-        else:
-            _git(["checkout", "-B", task.run_branch, task.expected_sha], path)
+        _git(["checkout", "--force", "-B", task.run_branch, task.expected_sha], path)
         actual = _git(["rev-parse", "HEAD"], path)
         if actual != task.expected_sha:
             raise WorkspaceError(f"HEAD mismatch: expected {task.expected_sha}, got {actual}")

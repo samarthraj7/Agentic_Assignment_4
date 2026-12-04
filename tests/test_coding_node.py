@@ -223,3 +223,41 @@ def test_local_check_uses_this_nodes_python():
     assert _local_command(["python", "-m", "pytest"])[0] == sys.executable
     assert _local_command(["pytest", "-q"]) == [sys.executable, "-m", "pytest", "-q"]
     assert _local_command(["npm", "test"]) == ["npm", "test"]
+
+
+def test_leftovers_from_a_rejected_attempt_do_not_block_the_next_task(tmp_path, monkeypatch):
+    # Live run e369a68ea1ce: Claude Code's rejected task 1 left package.json, src/ and tests/ untracked; task 2
+    # then had to check out the other laptop's commit containing those paths and git aborted.
+    _identity(monkeypatch)
+    remote = _bare(tmp_path / "remote.git")
+    seed = tmp_path / "seed"
+    git = lambda *a, cwd=seed: subprocess.run(["git", *a], cwd=cwd, check=True, capture_output=True, text=True)  # noqa: E731
+    subprocess.run(["git", "clone", "-q", str(remote), str(seed)], check=True, capture_output=True)
+    (seed / "README.md").write_text("demo\n")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    git("push", "-q", "origin", "HEAD:main")
+    base = git("rev-parse", "HEAD").stdout.strip()
+    (seed / "src").mkdir()
+    (seed / "src" / "game.js").write_text("export const v = 2;\n")
+    (seed / "package.json").write_text("{}\n")
+    git("add", ".")
+    git("commit", "-qm", "other laptop's task 1")
+    git("push", "-q", "origin", "HEAD:mesh/p")
+    pushed = git("rev-parse", "HEAD").stdout.strip()
+
+    manager = WorkspaceManager(tmp_path / "workspaces", lambda _repo: remote)
+    first = _task(task_id="p-00", plan_id="p", run_branch="mesh/p", setup_task=False, expected_sha=base, task_index=0)
+    ws = manager.prepare(first)
+    (ws / "src").mkdir()
+    (ws / "src" / "game.js").write_text("rejected attempt\n")  # same path as in the pushed commit
+    (ws / "package.json").write_text("rejected\n")
+    (ws / "README.md").write_text("edited by the rejected attempt\n")
+
+    second = _task(task_id="p-01", plan_id="p", run_branch="mesh/p", setup_task=False, expected_sha=pushed,
+                   task_index=1)
+    ws = manager.prepare(second)
+    assert git("rev-parse", "HEAD", cwd=ws).stdout.strip() == pushed
+    assert (ws / "src" / "game.js").read_text() == "export const v = 2;\n"
+    assert (ws / "README.md").read_text() == "demo\n"
+    assert git("status", "--porcelain", cwd=ws).stdout == ""
