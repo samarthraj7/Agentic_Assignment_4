@@ -61,3 +61,11 @@ def test_dashboard_uses_aero_inspired_dark_theme_tokens():
     )
     assert all(token in APP_HTML for token in expected_css)
     assert "prefers-color-scheme:dark" not in APP_HTML
+
+
+def test_guided_start_welcome_connect_then_work_lanes():
+    for text in ("Welcome to <b>ExperimentMesh</b>", "Connect your laptops", "How many laptops will work on this?",
+                 "Waiting for", "to come online", "Continue to the experiment", "Setup guide", "Who is doing what"):
+        assert text in APP_HTML
+    assert "NODE_NAME=${l.name} .venv/bin/python -m node.daemon" in APP_HTML  # one command per laptop, its own name
+    assert "localStorage" in APP_HTML and "try{localStorage" in APP_HTML  # remembered per viewer, never required

@@ -11,6 +11,7 @@ APP_HTML = r"""<!doctype html>
 --info-soft:rgba(6,174,212,.11);--s1:#06aed4;--s2:#d98b4b;--s3:#69b7cb;--s4:#a98bb5;--s5:#72c69d;--s6:#d6b760;
 --radius:4px;color-scheme:dark}
 *{box-sizing:border-box}
+[hidden]{display:none!important}
 html{background:var(--bg)}
 body{margin:0;background:radial-gradient(circle at 45% 8%,rgba(6,174,212,.09),transparent 31rem),var(--bg);color:var(--text);
 font:14px/1.55 Satoshi,"Avenir Next",Inter,system-ui,-apple-system,"Segoe UI",sans-serif;min-height:100vh}
@@ -121,8 +122,85 @@ ol.how{margin:8px 0 0;padding-left:18px;color:var(--muted)}ol.how li{margin:4px 
 @media(max-width:560px){.steps{flex-direction:column}.step{border-right:0;border-bottom:1px solid var(--line)}
 .github-fields,.plan-actions,.limits{grid-template-columns:1fr}.topbar .conn span:last-child{display:none}.topbar{height:58px;padding:0 14px}.layout{min-height:calc(100vh - 58px)}
 main{padding:22px 14px 48px}.page-head h1{font-size:28px}.page-head p{margin-left:19px}.kpis{gap:8px}.card-head,.card-body{padding-left:13px;padding-right:13px}}
+
+/* ---------- guided start: welcome → connect laptops → experiment ---------- */
+.onboard{position:fixed;inset:0;z-index:30;overflow:auto;background:radial-gradient(circle at 50% 18%,rgba(6,174,212,.16),transparent 34rem),var(--bg)}
+.onboard[hidden]{display:none}
+.ob-stage{min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:48px 20px}
+.ob-stage[hidden]{display:none}
+.ob-rise{opacity:0;transform:translateY(14px);animation:obRise .8s cubic-bezier(.2,.7,.2,1) forwards}
+.ob-rise.d1{animation-delay:.25s}.ob-rise.d2{animation-delay:.55s}.ob-rise.d3{animation-delay:.85s}
+@keyframes obRise{to{opacity:1;transform:none}}
+.ob-mark{width:64px;height:64px;border-radius:16px;display:grid;place-items:center;font-size:28px;font-weight:600;color:#041013;
+background:linear-gradient(145deg,var(--accent-strong),var(--accent));box-shadow:0 0 60px rgba(6,174,212,.35);margin-bottom:28px}
+.ob-title{font-size:clamp(34px,6vw,64px);font-weight:400;text-align:center;line-height:1.05}
+.ob-title b{font-weight:600;color:var(--accent-strong)}
+.ob-sub{color:var(--muted);text-align:center;max-width:560px;margin-top:16px;font-size:16px}
+.ob-actions{display:flex;gap:12px;align-items:center;margin-top:34px;flex-wrap:wrap;justify-content:center}
+.ob-actions .primary{padding:11px 22px;font-size:15px}
+.ob-wrap{width:min(860px,100%)}
+.ob-progress{display:flex;gap:8px;margin-bottom:28px;justify-content:center;flex-wrap:wrap}
+.ob-progress span{font-size:12px;color:var(--faint);padding:4px 12px;border:1px solid var(--line);border-radius:20px}
+.ob-progress span.on{color:var(--accent-strong);border-color:var(--accent)}.ob-progress span.done{color:var(--ok);border-color:rgba(114,198,157,.4)}
+.ob-count{display:flex;align-items:center;gap:14px;margin:18px 0 26px;flex-wrap:wrap}
+.ob-count button{width:40px;height:40px;padding:0;font-size:20px}
+.ob-count output{font-size:34px;min-width:46px;text-align:center;font-variant-numeric:tabular-nums}
+.laptop{border:1px solid var(--line);border-radius:var(--radius);background:rgba(17,19,19,.9);margin-bottom:10px;transition:border-color .3s}
+.laptop.current{border-color:var(--accent)}.laptop.connected{border-color:rgba(114,198,157,.45)}
+.laptop-head{display:flex;align-items:center;gap:12px;padding:14px 16px}
+.laptop-num{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;font-size:13px;border:1px solid var(--line-strong);color:var(--muted);flex:none}
+.laptop.current .laptop-num{border-color:var(--accent);color:var(--accent-strong)}
+.laptop.connected .laptop-num{background:var(--ok);border-color:var(--ok);color:#06130c}
+.laptop-head .grow{flex:1;min-width:0}.laptop-head .hint{display:block}
+.laptop-body{padding:0 16px 16px 56px}
+.laptop-body ol{margin:0;padding-left:18px}.laptop-body li{margin:12px 0 0;color:var(--muted)}
+.laptop-body li .cmd{color:var(--text)}
+.waiting{display:flex;align-items:center;gap:10px;margin-top:16px;color:var(--warn);font-size:13px}
+.spinner{width:14px;height:14px;border-radius:50%;border:2px solid rgba(224,182,106,.25);border-top-color:var(--warn);animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.already{margin-top:12px;font-size:13px;color:var(--muted)}.already button{font-size:12px;padding:3px 10px;margin:4px 6px 0 0}
+.ob-foot{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:22px;flex-wrap:wrap}
+/* per-laptop work lanes on the experiment page */
+.lanes{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;padding:16px}
+.lane{border:1px solid var(--line);border-radius:var(--radius);background:rgba(13,15,15,.7);display:flex;flex-direction:column;min-width:0}
+.lane-head{padding:12px 14px;border-bottom:1px solid var(--line)}.lane-head .hw{font-size:12px;color:var(--muted)}
+.lane-jobs{padding:10px;display:grid;gap:8px}
+.jobcard{border:1px solid var(--line);border-left:3px solid var(--line-strong);border-radius:var(--radius);padding:8px 10px;background:var(--surface);animation:obRise .4s ease forwards}
+.jobcard.run{border-left-color:var(--accent)}.jobcard.ok{border-left-color:var(--ok)}.jobcard.bad{border-left-color:var(--bad)}.jobcard.wait{border-left-color:var(--warn)}
+.jobcard strong{font-size:13px;font-weight:500}.jobcard .sub{font-size:12px;color:var(--muted)}
+.split{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.split .status{font-size:12px}
+.laptop-body .cmd{padding-right:70px}
+@media(max-width:560px){.laptop-body{padding-left:16px}.ob-count{gap:10px}}
+@media (prefers-reduced-motion:reduce){.ob-rise,.jobcard{animation:none;opacity:1;transform:none}.spinner{animation:none}}
 </style></head>
 <body>
+<div class="onboard" id="onboard" hidden>
+  <section class="ob-stage" data-ob="welcome">
+    <div class="ob-mark ob-rise">M</div>
+    <h1 class="ob-title ob-rise d1">Welcome to <b>ExperimentMesh</b></h1>
+    <p class="ob-sub ob-rise d2">Turn your team's laptops into one place to run experiments. Each laptop takes its share of the
+      work, checks every job before and after it runs, and you watch it all happen here.</p>
+    <div class="ob-actions ob-rise d3">
+      <button class="primary" type="button" data-action="ob-start">Get started →</button>
+      <button class="link" type="button" data-action="ob-skip">Skip to the dashboard</button>
+    </div>
+  </section>
+  <section class="ob-stage" data-ob="connect" hidden>
+    <div class="ob-wrap">
+      <div class="ob-progress"><span class="done">1 · Welcome</span><span class="on">2 · Connect laptops</span><span>3 · Run an experiment</span></div>
+      <h1>Connect your laptops</h1>
+      <p class="hint" style="margin-top:6px">Every laptop runs a small program that connects out to this page. No open ports, no VPN.</p>
+      <div class="ob-count"><span>How many laptops will work on this?</span>
+        <button type="button" data-action="ob-minus" aria-label="Fewer laptops">−</button>
+        <output id="ob-count" aria-live="polite">2</output>
+        <button type="button" data-action="ob-plus" aria-label="More laptops">+</button></div>
+      <div id="ob-laptops"></div>
+      <div class="ob-foot"><span id="ob-status" class="hint" aria-live="polite"></span>
+        <div class="row"><button class="link" type="button" data-action="ob-skip">Skip</button>
+          <button class="primary" type="button" data-action="ob-done" id="ob-done" disabled>Continue to the experiment →</button></div></div>
+    </div>
+  </section>
+</div>
 <header class="topbar">
   <div class="brand"><div class="mark">M</div>ExperimentMesh</div>
   <div class="spacer"></div>
@@ -136,6 +214,7 @@ main{padding:22px 14px 48px}.page-head h1{font-size:28px}.page-head p{margin-lef
   <a href="#approvals" data-nav="approvals">Approvals <span class="count" id="approval-count" hidden>0</span></a>
   <a href="#reports" data-nav="reports">Reports</a>
   <a href="#connect" data-nav="connect">Connect</a>
+  <a href="#setup">Setup guide</a>
   <div class="nav-title">Past experiments</div>
   <div id="sweep-list"></div>
 </nav>
@@ -194,7 +273,7 @@ main{padding:22px 14px 48px}.page-head h1{font-size:28px}.page-head p{margin-lef
       <div class="card kpi"><span>Finished</span><b id="k-completed">0</b></div>
       <div class="card kpi"><span>Failed or blocked</span><b id="k-failed">0</b></div>
     </div>
-    <div class="card"><div class="card-head"><div><h2>Running now</h2><p>Which computer is working on which job in this experiment.</p></div></div>
+    <div class="card"><div class="card-head"><div><h2>Who is doing what</h2><p>Each laptop and every job it has: running, waiting, finished or blocked.</p></div></div>
       <div class="machines" id="nodes"></div></div>
     <div class="two">
       <div class="card"><div class="card-head"><h2>Live results</h2><span class="hint" id="chart-metric"></span></div>
@@ -277,7 +356,7 @@ function writeOptions(body){const t=token();return{method:'POST',headers:{'conte
 function show(view){view=view||'experiments';
   document.querySelectorAll('[data-view]').forEach(v=>v.hidden=v.dataset.view!==view);
   document.querySelectorAll('[data-nav]').forEach(a=>a.classList.toggle('active',a.dataset.nav===view))}
-function route(){const h=location.hash.slice(1);
+function route(){const h=location.hash.slice(1);if(h==='setup'){obShow('connect');return}
   if(h.startsWith('plan=')){openPlan(decodeURIComponent(h.slice(5)));show('experiments')}else show(h)}
 window.addEventListener('hashchange',route);
 
@@ -299,7 +378,8 @@ async function openPlan(id){try{activePlan=await json(`/plans/${encodeURICompone
   $('#plan-view').scrollIntoView({behavior:'smooth',block:'center'})}catch(e){}}
 async function decidePlan(approved){if(!activePlan)return;const field=$('#plan-feedback'),feedback=approved?'':field.value.trim();
   if(!approved&&!feedback){field.focus();return alert('Describe what Gemini should change before requesting a revised plan.')}
-  try{activePlan=await json(`/plans/${encodeURIComponent(activePlan.thread_id)}/decision`,writeOptions({approved,feedback}));renderPlan()}
+  try{activePlan=await json(`/plans/${encodeURIComponent(activePlan.thread_id)}/decision`,writeOptions({approved,feedback}));renderPlan();
+    if(approved)followNewRun()}
   catch(e){alert(e.message)}}
 async function commitReport(id){if(!confirm('Approve this result and commit the report to the GitHub repository?'))return;
   try{const p=await json(`/plans/${encodeURIComponent(id)}/github-commit`,writeOptions());if(activePlan?.thread_id===id)activePlan=p;
@@ -320,12 +400,18 @@ function renderPlan(){const p=activePlan,el=$('#plan-view');if(!p)return;const p
     <tbody>${configs.map((c,i)=>`<tr><td>${i+1}</td>${keys.map(k=>`<td>${k in c?fmt(c[k]):'<span class="sub">default</span>'}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`:''}
   ${(p.plan_problems||[]).length?`<p class="hint" style="margin-top:6px">The checker corrected: ${esc(p.plan_problems.join('; '))}</p>`:''}
   ${githubBlock(p)}
+  ${p.status==='awaiting-approval'?`<p class="hint" style="margin-top:12px">${configs.length} job${configs.length===1?'':'s'} will be shared by the laptops that are online now; the scheduler places each one when you approve:</p>
+    <div class="split">${nodes.filter(n=>n.online&&!n.telemetry?.paused).map(n=>`<span class="status ok">${esc(n.name)}</span>`).join('')||'<span class="status wait">no laptop online yet</span>'}</div>`:''}
   ${p.status==='awaiting-approval'?`<div class="plan-actions"><button class="primary" type="button" data-action="approve">Approve and run</button>
     ${plannerMode==='fallback'?`<input id="plan-feedback" disabled aria-label="Feedback (unavailable)" placeholder="Gemini is not configured on this hub, so feedback cannot revise this plan"><button type="button" disabled>Request changes</button>`
       :`<input id="plan-feedback" aria-label="Feedback for the planner" placeholder="Describe what Gemini should change"><button type="button" data-action="revise">Request changes</button>`}</div>`:''}
   ${p.status==='running'?'<p class="hint" style="margin-top:8px">Running. Live progress is shown below.</p>':''}
   ${p.report?`<h3 style="margin-top:12px">Report</h3><div class="report">${esc(p.report)}</div>`:''}
   ${p.error?`<div class="error">${esc(p.error)}</div>`:''}`;updateSteps()}
+async function followNewRun(){const before=new Set(sweeps.map(s=>s.sweep_id));
+  for(let i=0;i<40;i++){await new Promise(r=>setTimeout(r,1500));
+    const fresh=(await json('/sweeps').catch(()=>[])).find(s=>!before.has(s.sweep_id));
+    if(fresh){await selectSweep(fresh.sweep_id);$('#dashboard').scrollIntoView({behavior:'smooth',block:'start'});return}}}
 function newExperiment(){startingNew=true;activePlan=null;current=null;events.clear();lastSeq=0;if(stream){stream.close();stream=null}
   $('#plan-goal').value='';$('#plan-view').innerHTML='<span class="hint">The suggested settings will appear here. Review them before starting.</span>';
   $('#dashboard').hidden=true;$('#empty').hidden=false;
@@ -389,7 +475,7 @@ function latest(j){const m=j.metrics?.at(-1)?.metrics;return m?Object.entries(m)
 /* ---------- rendering ---------- */
 const typing=sel=>!!document.activeElement?.closest(sel)&&document.activeElement.matches('input,textarea,select');
 function renderAll(){renderSweepList();renderSweep();if(!typing('#my-computers'))renderComputers();if(!typing('#approvals'))renderApprovals();
-  renderReports();updateReadiness();updateSteps()}
+  renderReports();updateReadiness();updateSteps();renderOnboard()}
 function renderSweepList(){$('#sweep-list').innerHTML=sweeps.length?sweeps.slice(0,30).map(s=>{const p=planForSweep(s);
   return`<button class="sweep-item ${current?.sweep_id===s.sweep_id?'active':''}" data-sweep="${esc(s.sweep_id)}" title="${esc(s.sweep_id)}">
    <strong>${esc(p?.goal||`Sweep ${s.sweep_id.slice(0,8)}`)}</strong><span>${badge(s.status)} ${s.assignments?.length||0} jobs</span></button>`}).join('')
@@ -408,19 +494,23 @@ function renderSweep(){if(!current)return;$('#empty').hidden=true;$('#dashboard'
    ${j.statusText&&!['completed','working'].includes(j.status)?`<div class="sub">${esc(j.statusText)}</div>`:''}</td>
    <td>${progress(j)}</td><td>${latest(j)}</td><td>${esc(j.guardian||'—')}${j.run?.reason&&j.status!=='completed'?`<div class="sub">${esc(j.run.reason)}</div>`:''}</td></tr>`).join('')}
 function renderMachines(list){const used=new Set(list.map(j=>j.node_id).filter(Boolean));
-  const ids=[...new Set([...nodes.filter(n=>n.online).map(n=>n.node_id),...used])],hidden=nodes.filter(n=>!n.online&&!used.has(n.node_id)).length;
-  $('#nodes').innerHTML=(ids.length?ids.map(id=>{const n=nodes.find(x=>x.node_id===id)||{name:nodeName(id)},t=n.telemetry||{},c=n.capabilities||{};
-   const mine=list.filter(j=>j.node_id===id&&ACTIVE.includes(j.status)),done=list.filter(j=>j.node_id===id&&!ACTIVE.includes(j.status)&&j.status!=='queued');
-   const state=t.paused?'paused':n.online===false?'offline':mine.length?'working':'online';
-   return`<div class="machine"><div><div class="row"><strong>${esc(n.name)}</strong>${badge(state)}</div>
-     <div class="hw">${esc(c.accelerator||'cpu')} · ${esc(c.cpu_count??'?')} cores · ${fmt(Number(t.cpu_percent||0).toFixed(0))}% CPU busy</div>
+  const ids=[...new Set([...used,...nodes.filter(n=>n.online).map(n=>n.node_id)])],hidden=nodes.filter(n=>!n.online&&!used.has(n.node_id)).length;
+  const tone=s=>ACTIVE.includes(s)?'run':s==='completed'?'ok':['failed','rejected','timeout','unscheduled'].includes(s)?'bad':'wait';
+  const order={run:0,wait:1,ok:2,bad:3};
+  $('#nodes').innerHTML=`<div class="lanes">${ids.length?ids.map(id=>{const n=nodes.find(x=>x.node_id===id)||{name:nodeName(id)},t=n.telemetry||{},c=n.capabilities||{};
+   const mine=list.filter(j=>j.node_id===id).sort((a,b)=>order[tone(a.status)]-order[tone(b.status)]);
+   const running=mine.filter(j=>ACTIVE.includes(j.status)).length,doneN=mine.filter(j=>j.status==='completed').length;
+   const state=t.paused?'paused':n.online===false?'offline':running?'working':'online';
+   return`<div class="lane"><div class="lane-head"><div class="row between"><strong>${esc(n.name)}</strong>${badge(state)}</div>
+     <div class="hw">${esc(c.accelerator||'cpu')} · ${esc(c.cpu_count??'?')} cores · ${fmt(Number(t.cpu_percent||0).toFixed(0))}% CPU busy
+       · ${mine.length} job${mine.length===1?'':'s'} here, ${doneN} done</div>
      <div class="meter cpu"><i style="width:${Math.min(100,Number(t.cpu_percent||0))}%"></i></div></div>
-     <div>${mine.length?mine.map(j=>`<div class="task"><div><strong>${esc(friendlyRunName(j))}</strong>
-       <div class="sub">${badge(j.status)} ${j.started?`for ${since(j.started)}`:''} · ${latest(j)}</div></div><div style="min-width:120px">${progress(j)}</div></div>`).join('')
-     :`<div class="idle">${t.paused?'Paused by its owner: gets no work.':n.online===false?'Offline.':'Idle in this experiment.'}
-       ${done.length?` Finished ${done.length} job${done.length>1?'s':''} here.`:''}</div>`}</div></div>`}).join('')
-   :'<div class="empty">No computers connected. See Connect to add one.</div>')
-   +(hidden?`<div class="machine hint" style="display:block">${hidden} offline computer${hidden>1?'s':''} not shown.</div>`:'')}
+     <div class="lane-jobs">${mine.length?mine.map(j=>`<div class="jobcard ${tone(j.status)}"><div class="row between"><strong>${esc(friendlyRunName(j))}</strong>${badge(j.status)}</div>
+       <div class="sub">${ACTIVE.includes(j.status)&&j.started?`running for ${since(j.started)} · `:''}${latest(j)}</div>
+       ${ACTIVE.includes(j.status)?`<div style="margin-top:4px">${progress(j)}</div>`:''}</div>`).join('')
+     :`<div class="idle">${t.paused?'Paused by its owner: gets no work.':n.online===false?'Offline.':'No work in this experiment yet.'}</div>`}</div></div>`}).join('')
+   :'<div class="empty">No laptops connected. Open the Setup guide to connect one.</div>'}</div>`
+   +(hidden?`<div class="hint" style="padding:0 16px 14px">${hidden} offline computer${hidden>1?'s':''} not shown.</div>`:'')}
 function renderChart(list){const svg=$('#chart');let metric='';
   const series=list.map((j,i)=>{const pts=(j.metrics||[]).map(m=>{const ent=Object.entries(m.metrics||{});
     const pair=ent.find(([k])=>k.toLowerCase().includes('loss'))||ent[0];if(pair)metric=metric||pair[0];
@@ -505,17 +595,70 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-action],[
   if(el.dataset.prompt){$('#plan-goal').value=el.dataset.prompt.replace('{w}',$('#plan-job').value==='fashion_mnist'?'Fashion-MNIST':'the quick system test');$('#plan-goal').focus();return}
   if(el.dataset.project)return setProject(el.dataset.project);
   if(el.dataset.sweep)return selectSweep(el.dataset.sweep);
-  const id=el.dataset.id;({'create-plan':createPlan,'new-experiment':newExperiment,approve:()=>decidePlan(true),revise:()=>decidePlan(false),
+  const id=el.dataset.id;({'ob-start':()=>obShow('connect'),'ob-skip':obClose,'ob-done':obClose,
+'ob-minus':()=>obSetCount(ob.count-1),'ob-plus':()=>obSetCount(ob.count+1),
+   'ob-open':()=>{ob.open=Number(el.dataset.i);renderOnboard()},
+   'ob-use':()=>{ob.laptops[Number(el.dataset.i)].name=el.dataset.name;renderOnboard()},
+   'create-plan':createPlan,'new-experiment':newExperiment,approve:()=>decidePlan(true),revise:()=>decidePlan(false),
    commit:()=>commitReport(id),'open-plan':()=>{location.hash=`plan=${id}`},'save-limits':()=>saveLimits(id),pause:()=>nodeControl(id,'pause'),
    resume:()=>nodeControl(id,'resume'),'approve-job':()=>decideJob(id,'approved'),'deny-job':()=>decideJob(id,'denied'),
    copy:()=>navigator.clipboard?.writeText(el.parentElement.innerText.replace(/\s*Copy$/,''))}[el.dataset.action]||(()=>{}))()});
 
+
+/* ---------- guided start ---------- */
+const OB_KEY='mesh-onboarded',REPO='https://github.com/samarthraj7/Agentic_Assignment_4.git';
+const ob={count:2,laptops:[{name:'laptop-1'},{name:'laptop-2'}],open:0,shownConnected:new Set()};
+const store={get:k=>{try{return localStorage.getItem(k)}catch{return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
+const cleanName=v=>String(v||'').trim().replace(/[^A-Za-z0-9._-]/g,'-').slice(0,40)||'laptop';
+function obShow(stage){$('#onboard').hidden=false;document.querySelectorAll('[data-ob]').forEach(s=>s.hidden=s.dataset.ob!==stage);
+  if(stage==='connect')renderOnboard();window.scrollTo(0,0)}
+function obClose(){$('#onboard').hidden=true;store.set(OB_KEY,'1');if(location.hash.slice(1)!=='experiments')location.hash='experiments';else show('experiments')}
+function obSetCount(n){ob.count=Math.max(1,Math.min(10,n));
+  while(ob.laptops.length<ob.count)ob.laptops.push({name:`laptop-${ob.laptops.length+1}`});
+  ob.laptops.length=ob.count;renderOnboard()}
+function onlineByName(name){return nodes.find(n=>n.online&&n.name.toLowerCase()===String(name).toLowerCase())}
+function obCmd(text){return`<div class="cmd">${esc(text)}<button type="button" data-action="copy">Copy</button></div>`}
+function renderOnboard(){if($('#onboard').hidden||$('[data-ob="connect"]').hidden||typing('#ob-laptops'))return;
+  const hub=location.origin,done=ob.laptops.map(l=>!!onlineByName(l.name));
+  const next=done.indexOf(false);
+  // a laptop that just came online closes and the next one opens on its own
+  ob.laptops.forEach((l,i)=>{if(done[i]&&!ob.shownConnected.has(l.name)){ob.shownConnected.add(l.name);if(ob.open===i&&next>=0)ob.open=next}});
+  if(done[ob.open]&&next>=0)ob.open=next;
+  const used=new Set(ob.laptops.map(l=>l.name.toLowerCase()));
+  const spare=nodes.filter(n=>n.online&&!used.has(n.name.toLowerCase()));
+  $('#ob-count').textContent=ob.count;
+  $('#ob-laptops').innerHTML=ob.laptops.map((l,i)=>{const n=onlineByName(l.name),c=n?.capabilities||{},open=i===ob.open&&!n;
+    return`<div class="laptop ${n?'connected':open?'current':''}"><div class="laptop-head">
+      <div class="laptop-num">${n?'✓':i+1}</div><div class="grow"><strong>${esc(l.name)}</strong>
+      <span class="hint">${n?`Connected · ${esc(c.platform||'')} · ${esc(c.cpu_count??'?')} cores${c.accelerator==='cuda'?' · GPU':''}`
+        :open?'Run these on this laptop, in order':'Waiting for its turn'}</span></div>
+      ${!n&&!open?`<button type="button" data-action="ob-open" data-i="${i}">Show steps</button>`:''}</div>
+    ${open?`<div class="laptop-body">
+      <label for="ob-name-${i}">Name for this laptop</label>
+      <input id="ob-name-${i}" data-ob-name="${i}" value="${esc(l.name)}" aria-label="Name for laptop ${i+1}" style="max-width:280px">
+      <ol>
+        <li>Get the code (skip if it is already there):${obCmd(`git clone ${REPO} && cd Agentic_Assignment_4`)}</li>
+        <li>Install it:${obCmd('python3 -m venv .venv && .venv/bin/pip install -e .')}</li>
+        <li>Start Docker (on a Mac: <code>colima start</code>, or open Docker Desktop), then check the laptop is ready:
+          ${obCmd(`HUB_URL=${hub} .venv/bin/python -m cli.mesh doctor`)}</li>
+        <li>Connect it. Leave this terminal open while you work:${obCmd(`HUB_URL=${hub} NODE_NAME=${l.name} .venv/bin/python -m node.daemon`)}</li>
+      </ol>
+      <div class="waiting"><span class="spinner"></span>Waiting for <strong>${esc(l.name)}</strong> to come online…</div>
+      ${spare.length?`<div class="already">Already online and not on this list:
+        ${spare.map(n=>`<button type="button" data-action="ob-use" data-i="${i}" data-name="${esc(n.name)}">Use ${esc(n.name)}</button>`).join('')}</div>`:''}
+    </div>`:''}</div>`}).join('');
+  const k=done.filter(Boolean).length;
+  $('#ob-status').textContent=`${k} of ${ob.count} laptop${ob.count>1?'s':''} connected`;
+  const btn=$('#ob-done');btn.disabled=k===0;
+  btn.textContent=k===ob.count?'Continue to the experiment →':k?`Continue with ${k} laptop${k>1?'s':''} →`:'Continue to the experiment →'}
+document.addEventListener('change',e=>{const i=e.target.dataset?.obName;if(i===undefined)return;
+  ob.laptops[i].name=cleanName(e.target.value);e.target.blur();renderOnboard()});
 async function init(){document.querySelectorAll('.hub-url').forEach(s=>s.textContent=location.origin);
   document.querySelectorAll('[data-cmd]').forEach(c=>c.insertAdjacentHTML('beforeend','<button type="button" data-action="copy">Copy</button>'));
   $('#hub-token').value=sessionStorage.getItem('mesh-token')||'';
   try{plannerMode=(await json('/health')).planner||'gemini'}catch{}
   try{const jobs=await json('/plan-jobs');$('#plan-job').innerHTML=jobs.map(j=>`<option value="${esc(j)}">${esc(workloadName(j))}</option>`).join('')}catch{}
-  route();await refresh()}
+  route();if(!store.get(OB_KEY)&&!location.hash)obShow('welcome');await refresh()}
 setInterval(refresh,3000);
 setInterval(()=>{if(current&&Object.values(jobsState()).some(j=>ACTIVE.includes(j.status)))renderMachines(Object.values(jobsState()))},1000);
 setInterval(async()=>{if(current)try{for(const e of await json(`/sweeps/${encodeURIComponent(current.sweep_id)}/events?after=${lastSeq}`))ingest(e,true)}catch{}},5000);
