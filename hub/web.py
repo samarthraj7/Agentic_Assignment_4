@@ -171,9 +171,23 @@ background:linear-gradient(145deg,var(--accent-strong),var(--accent));box-shadow
 .split{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.split .status{font-size:12px}
 .laptop-body .cmd{padding-right:70px}
 @media(max-width:560px){.laptop-body{padding-left:16px}.ob-count{gap:10px}}
+.key-dialog{border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface);color:var(--text);
+padding:22px;width:min(440px,calc(100vw - 32px))}.key-dialog::backdrop{background:rgba(0,0,0,.6);backdrop-filter:blur(3px)}
 @media (prefers-reduced-motion:reduce){.ob-rise,.jobcard{animation:none;opacity:1;transform:none}.spinner{animation:none}}
 </style></head>
 <body>
+<dialog id="key-dialog" class="key-dialog" aria-labelledby="key-title">
+  <form method="dialog">
+    <h2 id="key-title">This hub needs its access key</h2>
+    <p class="hint" style="margin-top:6px">Starting or approving an experiment on the shared hub needs the team's access key
+      (MESH_HUB_TOKEN). Ask whoever deployed the hub. It stays in this browser tab only.</p>
+    <p class="error" id="key-error" hidden>The key you entered was not accepted. Check it has no extra spaces.</p>
+    <label for="key-input" style="margin-top:14px">Access key</label>
+    <input id="key-input" type="password" autocomplete="off" aria-label="Hub access key">
+    <div class="row" style="justify-content:flex-end;margin-top:16px">
+      <button value="cancel" formnovalidate>Cancel</button><button class="primary" value="save">Save and continue</button></div>
+  </form>
+</dialog>
 <div class="onboard" id="onboard" hidden>
   <section class="ob-stage" data-ob="welcome">
     <div class="ob-mark ob-rise">M</div>
@@ -347,10 +361,17 @@ const clock=t=>t?new Date(t*1000).toLocaleTimeString([],{hour:'2-digit',minute:'
 const since=t=>{const s=Math.max(0,Math.round(Date.now()/1000-t));return s<60?`${s}s`:`${Math.floor(s/60)}m ${s%60}s`};
 
 async function json(url,options){const r=await fetch(url,options);const body=await r.json().catch(()=>({}));
-  if(!r.ok){const d=body.detail;const e=new Error(d?.message||(typeof d==='string'?d:r.statusText));e.code=d?.code;throw e}return body}
+  if(!r.ok){const d=body.detail;
+    // The shared hub needs its access key for anything that starts or changes work: ask once, then retry.
+    if(r.status===401&&options?.write&&/coordinator token|MESH_HUB_TOKEN/.test(String(d))&&!options.retried){
+      const k=await askKey();if(k){$('#hub-token').value=k;return json(url,{...writeOptions(JSON.parse(options.body)),retried:true})}}
+    const e=new Error(d?.message||(typeof d==='string'?d:r.statusText));e.code=d?.code;e.status=r.status;throw e}return body}
 function token(){const t=$('#hub-token').value.trim();if(t)sessionStorage.setItem('mesh-token',t);return t}
-function writeOptions(body){const t=token();return{method:'POST',headers:{'content-type':'application/json',
+function writeOptions(body){const t=token();return{method:'POST',write:true,headers:{'content-type':'application/json',
   ...(t?{authorization:`Bearer ${t}`}:{})},body:JSON.stringify(body??{})}}
+function askKey(){const d=$('#key-dialog'),input=$('#key-input');input.value='';$('#key-error').hidden=!sessionStorage.getItem('mesh-token');
+  d.showModal();input.focus();
+  return new Promise(done=>{d.onclose=()=>done(d.returnValue==='save'?input.value.trim():'')})}
 
 /* ---------- navigation ---------- */
 function show(view){view=view||'experiments';

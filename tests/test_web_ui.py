@@ -69,3 +69,8 @@ def test_guided_start_welcome_connect_then_work_lanes():
         assert text in APP_HTML
     assert "NODE_NAME=${l.name} .venv/bin/python -m node.daemon" in APP_HTML  # one command per laptop, its own name
     assert "localStorage" in APP_HTML and "try{localStorage" in APP_HTML  # remembered per viewer, never required
+
+
+def test_missing_access_key_opens_a_dialog_and_retries():
+    assert 'id="key-dialog"' in APP_HTML and "This hub needs its access key" in APP_HTML
+    assert "r.status===401&&options?.write" in APP_HTML and "retried:true" in APP_HTML  # one retry, never a loop
