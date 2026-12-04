@@ -113,9 +113,71 @@ def _parse_json_lines(text: str) -> tuple[float, int, int, str]:
     return cost, input_tokens, output_tokens, last
 
 
+def _short(text, limit: int = 160) -> str:
+    text = " ".join(str(text or "").split())
+    return text if len(text) <= limit else text[:limit - 1] + "…"
+
+
+def _tool_line(name: str, args: dict) -> str:
+    path = args.get("file_path") or args.get("path") or args.get("pattern") or ""
+    if name in ("Read",):
+        return f"Reading {path}"
+    if name in ("Edit", "MultiEdit"):
+        return f"Editing {path}"
+    if name == "Write":
+        return f"Writing {path}"
+    if name in ("Glob", "Grep"):
+        return f"Searching the code for {path}"
+    if name == "Bash":
+        return f"Running {_short(args.get('command'), 120)}"
+    if name in ("TodoWrite", "Task"):
+        return "Planning the steps"
+    return f"Using {name}"
+
+
+def summarize_event(agent: str, line: str) -> str | None:
+    """One short, human-readable line for an agent's JSON output event, or None to skip it.
+    Shown live on the website so people can see what the coding agent is doing while they wait."""
+    try:
+        event = json.loads(line)
+    except (json.JSONDecodeError, TypeError):
+        return None
+    if not isinstance(event, dict):
+        return None
+    if agent == "claude-code":
+        kind = event.get("type")
+        if kind == "system" and event.get("subtype") == "init":
+            return "Claude Code started"
+        if kind == "assistant":
+            parts = (event.get("message") or {}).get("content") or []
+            lines = [_tool_line(p.get("name", ""), p.get("input") or {}) for p in parts if p.get("type") == "tool_use"]
+            lines += [_short(p.get("text")) for p in parts if p.get("type") == "text" and p.get("text", "").strip()]
+            return " · ".join(lines) or None
+        if kind == "result":
+            return f"Claude Code finished ({event.get('subtype', 'done')})"
+        return None
+    kind, item = event.get("type", ""), event.get("item") or {}
+    item_type = item.get("type") or item.get("item_type")
+    if kind == "thread.started":
+        return "Codex started"
+    if kind in ("item.started", "item.completed"):
+        if item_type == "command_execution":
+            return ("Running " if kind == "item.started" else "Ran ") + _short(item.get("command"), 120)
+        if item_type == "file_change":
+            paths = [c.get("path", "") for c in item.get("changes") or []]
+            return "Changing " + ", ".join(Path(p).name for p in paths if p) if paths else "Changing files"
+        if item_type == "agent_message" and kind == "item.completed":
+            return _short(item.get("text"))
+        if item_type == "reasoning" and kind == "item.completed":
+            return "Thinking: " + _short(item.get("text") or item.get("summary"), 140)
+    if kind == "turn.completed":
+        return "Codex finished"
+    return None
+
+
 def run_agent(name: str, workspace: Path, task_prompt: str, timeout_s: int = 900,
               max_budget_usd: float = 2.0, env: dict[str, str] | None = None,
-              stop_event: threading.Event | None = None) -> AgentRun:
+              stop_event: threading.Event | None = None, on_event=None) -> AgentRun:
     agent = canonical_agent(name)
     executable = shutil.which(AGENT_COMMANDS[agent])
     if not executable:
@@ -139,7 +201,21 @@ def run_agent(name: str, workspace: Path, task_prompt: str, timeout_s: int = 900
     process = subprocess.Popen(args, cwd=workspace, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                text=True, env={**os.environ, **(env or {})}, start_new_session=True)
     timed_out = False
-    output = ""
+    lines: list[str] = []
+
+    def read() -> None:
+        # Read as the agent writes. Waiting until it exits would let a chatty agent fill the 64 KB pipe and
+        # freeze until the timeout; reading line by line also lets the website show what it is doing.
+        for line in process.stdout:
+            lines.append(line)
+            if on_event and (summary := summarize_event(agent, line)):
+                try:
+                    on_event(summary)
+                except Exception:  # noqa: BLE001 - progress is best effort, never fails the task
+                    pass
+
+    reader = threading.Thread(target=read, daemon=True)
+    reader.start()
     deadline = started + timeout_s
     while process.poll() is None and time.monotonic() < deadline and not (stop_event and stop_event.is_set()):
         time.sleep(0.1)
@@ -147,12 +223,12 @@ def run_agent(name: str, workspace: Path, task_prompt: str, timeout_s: int = 900
         timed_out = time.monotonic() >= deadline
         os.killpg(process.pid, signal.SIGTERM)
         try:
-            output, _ = process.communicate(timeout=5)
+            process.wait(timeout=5)
         except subprocess.TimeoutExpired:
             os.killpg(process.pid, signal.SIGKILL)
-            output, _ = process.communicate()
-    else:
-        output, _ = process.communicate()
+            process.wait()
+    reader.join(timeout=5)
+    output = "".join(lines)
     duration = round(time.monotonic() - started, 3)
     cost, input_tokens, output_tokens, last = _parse_json_lines(output)
     if last_path.is_file():

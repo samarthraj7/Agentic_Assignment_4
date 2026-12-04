@@ -173,6 +173,10 @@ background:linear-gradient(145deg,var(--accent-strong),var(--accent));box-shadow
 @media(max-width:560px){.laptop-body{padding-left:16px}.ob-count{gap:10px}}
 .key-dialog{border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface);color:var(--text);
 padding:22px;width:min(440px,calc(100vw - 32px))}.key-dialog::backdrop{background:rgba(0,0,0,.6);backdrop-filter:blur(3px)}
+.agent-now{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--radius);
+background:var(--accent-soft);margin-bottom:10px;font-size:13px}.agent-now[hidden]{display:none}
+.agent-now .spinner{border-color:rgba(6,174,212,.25);border-top-color:var(--accent)}
+#coding-activity li{grid-template-columns:62px 150px minmax(0,1fr)}#coding-activity .who{color:var(--muted);font-size:12px}
 @media (prefers-reduced-motion:reduce){.ob-rise,.jobcard{animation:none;opacity:1;transform:none}.spinner{animation:none}}
 </style></head>
 <body>
@@ -302,7 +306,11 @@ padding:22px;width:min(440px,calc(100vw - 32px))}.key-dialog::backdrop{backgroun
       <th>Progress</th><th>Latest result</th><th>Safety check</th></tr></thead><tbody id="jobs"></tbody></table></div></div>
   </div>
   <div id="coding-dashboard" class="stack" hidden>
-    <div class="page-head"><div><h1 id="coding-title">Coding task chain</h1><p id="coding-sub"></p></div><span id="coding-status" class="status"></span></div>
+    <div class="page-head"><div><h1 id="coding-title">Coding task chain</h1><p id="coding-sub"></p></div>
+      <div class="row"><span id="coding-status" class="status"></span>
+        <button type="button" class="danger" data-action="stop-run" id="coding-stop" hidden>Stop experiment</button></div></div>
+    <div class="card"><div class="card-head"><div><h2>What the agents are doing</h2><p>Live from each laptop: the coding agent's steps, tests, Guardian check and push.</p></div></div>
+      <div class="card-body"><div id="coding-now" class="agent-now"></div><ul class="feed" id="coding-activity"></ul></div></div>
     <div class="card"><div class="card-head"><div><h2>Live task chain</h2><p>Each task shows its laptop, coding agent, commit, test, and Guardian verdict.</p></div></div>
       <div style="overflow:auto"><table><thead><tr><th>Task</th><th>Laptop</th><th>Agent</th><th>Status</th><th>Commit</th><th>Test</th><th>Guardian</th></tr></thead><tbody id="coding-tasks"></tbody></table></div></div>
   </div>
@@ -361,12 +369,12 @@ const SERIES=['--s1','--s2','--s3','--s4','--s5','--s6'].map(v=>getComputedStyle
 let sweeps=[],nodes=[],plans=[],runs=[],approvals=[],auditEntries=[],auditState={},activePlan=null,current=null,currentCoding=null;
 let events=new Map(),stream=null,lastSeq=0,startingNew=false,projectType='ml',projectChosen=false,plannerMode='gemini';
 
-const LABELS={'awaiting-approval':'Ready to review','input-required':'Needs approval',working:'Running',running:'Running',
+const LABELS={cancelled:'Stopped','needs-human':'Needs a person','awaiting-approval':'Ready to review','input-required':'Needs approval',working:'Running',running:'Running',
 completed:'Finished',failed:'Failed',rejected:'Blocked',partial:'Partly finished',online:'Connected',offline:'Offline',
 assigned:'Starting',submitted:'Starting',timeout:'Timed out',reproduced:'Verified',mismatch:'Different result',
 'rerun-failed':'Check failed',unverified:'Not verified',paused:'Paused',queued:'Waiting',planned:'Planning',
 unscheduled:'No computer fits',pending:'Waiting'};
-const TONE={completed:'ok',reproduced:'ok',online:'ok',working:'run',running:'run',assigned:'run',submitted:'run',
+const TONE={cancelled:'wait','needs-human':'wait',completed:'ok',reproduced:'ok',online:'ok',working:'run',running:'run',assigned:'run',submitted:'run',
 'awaiting-approval':'wait','input-required':'wait',queued:'wait',paused:'wait',pending:'wait',partial:'wait',planned:'wait',
 failed:'bad',rejected:'bad',timeout:'bad',mismatch:'bad','rerun-failed':'bad',unscheduled:'bad'};
 const ACTIVE=['assigned','submitted','working','input-required'];
@@ -411,6 +419,8 @@ async function createPlan(){const goal=$('#plan-goal').value.trim(),job_name=$('
     $('#plan-view').innerHTML=`<div class="error">${esc(e.message)}</div>`}
   finally{btn.disabled=false}}
 async function openPlan(id){try{activePlan=await json(`/plans/${encodeURIComponent(id)}`);startingNew=false;renderPlan();
+  if(activePlan.kind==='coding'){await pollCodingEvents();renderCodingRun();if(activePlan.status==='running')followCodingRun()}
+  else $('#coding-dashboard').hidden=true;
   $('#plan-view').scrollIntoView({behavior:'smooth',block:'center'})}catch(e){}}
 async function decidePlan(approved){if(!activePlan)return;const field=$('#plan-feedback'),feedback=approved?'':field.value.trim();
   if(!approved&&!feedback){field.focus();return alert('Describe what Gemini should change before requesting a revised plan.')}
@@ -442,22 +452,64 @@ function renderPlan(){const p=activePlan,el=$('#plan-view');if(!p)return;const p
   ${p.status==='awaiting-approval'?`<div class="plan-actions"><button class="primary" type="button" data-action="approve">Approve and run</button>
     ${plannerMode==='fallback'?`<input id="plan-feedback" disabled aria-label="Feedback (unavailable)" placeholder="Gemini is not configured on this hub, so feedback cannot revise this plan"><button type="button" disabled>Request changes</button>`
       :`<input id="plan-feedback" aria-label="Feedback for the planner" placeholder="Describe what Gemini should change"><button type="button" data-action="revise">Request changes</button>`}</div>`:''}
-  ${p.status==='running'?'<p class="hint" style="margin-top:8px">Running. Live progress is shown below.</p>':''}
+  ${p.status==='running'?`<div class="row between" style="margin-top:10px"><p class="hint">Running. Live progress is shown below.</p>
+    <button type="button" class="danger" data-action="stop-run">Stop experiment</button></div>`:''}
   ${p.report?`<h3 style="margin-top:12px">Report</h3><div class="report">${esc(p.report)}</div>`:''}
   ${p.error?`<div class="error">${esc(p.error)}</div>`:''}`;updateSteps()}
 async function followNewRun(){const before=new Set(sweeps.map(s=>s.sweep_id));
   for(let i=0;i<40;i++){await new Promise(r=>setTimeout(r,1500));
     const fresh=(await json('/sweeps').catch(()=>[])).find(s=>!before.has(s.sweep_id));
     if(fresh){await selectSweep(fresh.sweep_id);$('#dashboard').scrollIntoView({behavior:'smooth',block:'start'});return}}}
+let codingEvents=[],codingSeq=0,codingFor=null;
+async function pollCodingEvents(){if(!activePlan||activePlan.kind!=='coding')return;
+  if(codingFor!==activePlan.thread_id){codingFor=activePlan.thread_id;codingEvents=[];codingSeq=0}
+  const fresh=await json(`/coding-runs/${encodeURIComponent(activePlan.thread_id)}/events?after=${codingSeq}`).catch(()=>[]);
+  for(const e of fresh){codingEvents.push(e);codingSeq=Math.max(codingSeq,Number(e.seq)||0)}}
 async function followCodingRun(){currentCoding=activePlan?.outcome||null;$('#coding-dashboard').hidden=false;$('#dashboard').hidden=true;
-  for(let i=0;i<120;i++){await new Promise(r=>setTimeout(r,1500));const p=await json(`/plans/${encodeURIComponent(activePlan.thread_id)}`).catch(()=>null);
-    if(p){activePlan=p;currentCoding=p.outcome||currentCoding;renderPlan();renderCodingRun();if(['completed','failed','partial'].includes(p.status))return}}}
+  $('#coding-dashboard').scrollIntoView({behavior:'smooth',block:'start'});
+  for(let i=0;i<2400;i++){await new Promise(r=>setTimeout(r,1500));if(!activePlan||activePlan.kind!=='coding')return;
+    const p=await json(`/plans/${encodeURIComponent(activePlan.thread_id)}`).catch(()=>null);await pollCodingEvents();
+    if(p){activePlan=p;currentCoding=p.outcome||currentCoding;renderPlan();renderCodingRun();
+      if(['completed','failed','partial','needs-human','cancelled','rejected'].includes(p.status))return}}}
+function codingTasks(){const byId=new Map();
+  for(const e of codingEvents){const id=e.task_id;if(!id)continue;const t=byId.get(id)||{task_id:id};
+    if(e.type==='coding-assignment'||e.type==='coding-verification'){t.title=e.title||t.title||(e.type==='coding-verification'?'Independent final check':'');
+      t.node_name=e.node_name;t.agent=e.agent;t.status='running';t.since=e.created_at}
+    if(e.type==='coding-progress'){t.last=e.text;t.status=t.status==='queued'?'running':t.status}
+    if(e.type==='coding-result'){t.status=e.status;t.result=e}
+    if(e.type==='coding-reassign'){t.status='running';t.last=`moved to another laptop: ${e.reason}`}
+    byId.set(id,t)}
+  return [...byId.values()]}
 function renderCodingRun(){const p=activePlan;if(!p||p.kind!=='coding'){$('#coding-dashboard').hidden=true;return}
-  const out=p.outcome||currentCoding||{},items=out.tasks||[];$('#coding-dashboard').hidden=false;$('#dashboard').hidden=true;
-  $('#coding-title').textContent=p.goal||'Coding task chain';$('#coding-sub').textContent=`${p.github?.repo||''} · ${out.branch||'run branch is created after approval'}`;
+  $('#coding-dashboard').hidden=false;$('#dashboard').hidden=true;const out=p.outcome||currentCoding||{};
+  $('#coding-title').textContent=p.goal||'Coding task chain';
+  $('#coding-sub').textContent=`${p.github?.repo||''} · ${out.branch||`mesh/${p.thread_id}`}`;
   const status=$('#coding-status');status.className=`status ${TONE[p.status]||''}`;status.textContent=LABELS[p.status]||p.status;
-  $('#coding-tasks').innerHTML=items.length?items.map((x,i)=>{const r=x.result||x,sha=r.commit_sha||x.commit_sha||'',url=sha&&p.github?.repo?`https://github.com/${p.github.repo}/commit/${sha}`:'';
-    return`<tr><td><strong>${i}. ${esc(x.title||r.title||'Coding task')}</strong><div class="sub">${esc(r.log_excerpt||'')}</div></td><td>${esc(r.node_name||x.node_name||'—')}</td><td>${esc(r.agent||x.agent||'automatic')}</td><td>${badge(r.status||x.status||'queued')}</td><td>${sha?`<a href="${esc(url)}" target="_blank" rel="noopener"><code>${esc(sha.slice(0,7))}</code></a>`:'—'}</td><td>${esc(r.test_result||r.acceptance_output||'—')}</td><td>${esc(r.guardian_verdict||r.guardian||'—')}</td></tr>`}).join(''):'<tr><td colspan="7" class="empty">Waiting for the first coding task.</td></tr>'}
+  $('#coding-stop').hidden=p.status!=='running';
+  const tasks=codingTasks(),planned=(p.plan?.tasks||[]);
+  const rows=tasks.length?tasks:planned.map((t,i)=>({task_id:`${p.thread_id}-${String(i).padStart(2,'0')}`,title:t.title,agent:t.agent,status:'queued'}));
+  $('#coding-tasks').innerHTML=rows.length?rows.map((t,i)=>{const r=t.result||{},sha=r.commit_sha||'',url=sha&&p.github?.repo?`https://github.com/${p.github.repo}/commit/${sha}`:'';
+    const g=r.guardian_note;const gtxt=g?`${g.verdict}${g.verdict!=='pass'?': '+(g.checks||[]).filter(c=>!c.passed).map(c=>c.detail).join('; '):''}`:'—';
+    return`<tr><td><strong>${i+1}. ${esc(t.title||'Coding task')}</strong><div class="sub">${esc(t.last||r.reason||'')}</div></td><td>${esc(t.node_name||'—')}</td>
+      <td>${esc(t.agent==='claude-code'?'Claude Code':t.agent==='codex'?'Codex':t.agent||'automatic')}</td><td>${badge(t.status||'queued')}</td>
+      <td>${sha?`<a href="${esc(url)}" target="_blank" rel="noopener"><code>${esc(sha.slice(0,7))}</code></a>`:'—'}</td>
+      <td>${r.test_passed===true?'passed':r.test_passed===false&&r.status?'failed':'—'}</td><td>${esc(gtxt)}</td></tr>`}).join('')
+    :'<tr><td colspan="7" class="empty">Waiting for the first coding task.</td></tr>';
+  const live=[...codingEvents].reverse().filter(e=>['coding-progress','coding-assignment','coding-result','coding-reassign','coding-verification','coding-cancelled'].includes(e.type)).slice(0,80);
+  const who=e=>`${esc(e.node_name||nodeName(e.node_id||e.from_node)||'')}${e.agent?` · ${e.agent==='claude-code'?'Claude Code':'Codex'}`:''}`;
+  const line=e=>e.type==='coding-progress'?esc(e.text):e.type==='coding-assignment'?`Task sent: <strong>${esc(e.title)}</strong>`:
+    e.type==='coding-verification'?'Independent final check started':e.type==='coding-reassign'?`Moving the task: ${esc(e.reason)}`:
+    e.type==='coding-cancelled'?'Stopped from the website':`Result: ${esc(LABELS[e.status]||e.status)}${e.commit_sha?` · commit <code>${esc(e.commit_sha.slice(0,7))}</code>`:''}${e.reason?` · ${esc(e.reason)}`:''}`;
+  $('#coding-activity').innerHTML=live.length?live.map(e=>`<li><time>${clock(e.created_at)}</time><span class="who">${who(e)}</span><span>${line(e)}</span></li>`).join('')
+    :`<li><time></time><span></span><span class="hint">${p.status==='running'?'Waiting for the first laptop to start…':'No activity recorded.'}</span></li>`;
+  const now=$('#coding-now'),cur=tasks.find(t=>t.status==='running'),latest=live.find(e=>e.type==='coding-progress');
+  now.hidden=!(p.status==='running'&&cur);
+  if(!now.hidden)now.innerHTML=`<span class="spinner"></span><span><strong>${esc(cur.node_name||'')}</strong> · ${esc(cur.agent==='codex'?'Codex':'Claude Code')}: ${esc(latest&&latest.task_id===cur.task_id?latest.text:'starting…')}
+    ${cur.since?`<span class="hint"> · for ${since(cur.since)}</span>`:''}</span>`}
+async function stopRun(){if(!activePlan)return;
+  if(!confirm('Stop this experiment? Running jobs and coding agents on every laptop are stopped, and its pending approvals are removed.'))return;
+  try{activePlan=await json(`/plans/${encodeURIComponent(activePlan.thread_id)}/stop`,writeOptions());renderPlan();renderCodingRun();await refresh()}
+  catch(e){alert(e.message)}}
 function newExperiment(){startingNew=true;activePlan=null;current=null;events.clear();lastSeq=0;if(stream){stream.close();stream=null}
   $('#plan-goal').value='';$('#plan-view').innerHTML='<span class="hint">The suggested settings will appear here. Review them before starting.</span>';
   $('#dashboard').hidden=true;$('#coding-dashboard').hidden=true;$('#empty').hidden=false;
@@ -481,10 +533,11 @@ async function refresh(){try{
   $('#connection').textContent=stream?'Live':'Hub connected';$('#conn-dot').className='dot on';
   if(activePlan){const fresh=plans.find(x=>x.thread_id===activePlan.thread_id);
     if(fresh&&JSON.stringify(fresh)!==JSON.stringify(activePlan)&&!typing('#plan-view')){activePlan=fresh;renderPlan();renderCodingRun()}}
-  else if(plans.length&&!startingNew){activePlan=plans[0];renderPlan()}
-  if(!current&&sweeps.length&&!startingNew){const live=sweeps.find(x=>x.status==='running')||sweeps[0];await selectSweep(live.sweep_id)}
+  else if(plans.length&&!startingNew){activePlan=plans.find(x=>x.status==='running')||plans[0];renderPlan()}
+  const mlSweeps=sweeps.filter(x=>x.kind!=='coding');
+  if(!current&&mlSweeps.length&&!startingNew&&activePlan?.kind!=='coding'){const live=mlSweeps.find(x=>x.status==='running')||mlSweeps[0];await selectSweep(live.sweep_id)}
   else if(current){const fresh=sweeps.find(x=>x.sweep_id===current.sweep_id);if(fresh)current={...current,...fresh}}
-  renderAll();if(activePlan?.kind==='coding')renderCodingRun()}catch(e){$('#connection').textContent='Hub unavailable';$('#conn-dot').className='dot bad'}}
+  renderAll();if(activePlan?.kind==='coding'){await pollCodingEvents();renderCodingRun()}}catch(e){$('#connection').textContent='Hub unavailable';$('#conn-dot').className='dot bad'}}
 async function selectSweep(id){if(stream)stream.close();stream=null;startingNew=false;
   current=await json(`/sweeps/${encodeURIComponent(id)}`);events.clear();lastSeq=0;
   for(const e of await json(`/sweeps/${encodeURIComponent(id)}/events`))ingest(e,false);
@@ -522,7 +575,11 @@ function latest(j){const m=j.metrics?.at(-1)?.metrics;return m?Object.entries(m)
 const typing=sel=>!!document.activeElement?.closest(sel)&&document.activeElement.matches('input,textarea,select');
 function renderAll(){renderSweepList();renderSweep();if(!typing('#my-computers'))renderComputers();if(!typing('#approvals'))renderApprovals();
   renderReports();updateReadiness();updateSteps();renderOnboard()}
-function renderSweepList(){$('#sweep-list').innerHTML=sweeps.length?sweeps.slice(0,30).map(s=>{const p=planForSweep(s);
+function renderSweepList(){$('#sweep-list').innerHTML=sweeps.length?sweeps.slice(0,30).map(s=>{
+  if(s.kind==='coding'){const p=plans.find(x=>x.thread_id===s.plan_id);  // coding runs open their plan, not a sweep view
+    return`<button class="sweep-item ${activePlan?.thread_id===s.plan_id?'active':''}" data-action="open-plan" data-id="${esc(s.plan_id)}">
+     <strong>${esc(p?.goal||'Coding run')}</strong><span>${badge(s.status)} coding · ${esc((p?.plan?.tasks||[]).length)} tasks</span></button>`}
+  const p=planForSweep(s);
   return`<button class="sweep-item ${current?.sweep_id===s.sweep_id?'active':''}" data-sweep="${esc(s.sweep_id)}" title="${esc(s.sweep_id)}">
    <strong>${esc(p?.goal||`Sweep ${s.sweep_id.slice(0,8)}`)}</strong><span>${badge(s.status)} ${s.assignments?.length||0} jobs</span></button>`}).join('')
   :'<div class="hint" style="padding:0 10px">No experiments yet</div>'}
@@ -601,7 +658,7 @@ function renderComputers(){$('#my-computers').innerHTML=nodes.length?nodes.map(n
     <button type="button" class="${t.paused?'':'danger'}" data-action="${t.paused?'resume':'pause'}" data-id="${esc(n.node_id)}">${t.paused?'Resume':'Pause (kill switch)'}</button></div>
    <p class="hint" style="margin-top:8px">Audit: ${ev.map(e=>`${esc(e.action)} #${esc(e.seq)}`).join(' · ')||'no events yet'} · chain ${auditState.ok?'verified':'needs attention'}</p></div></div>`}).join('')
   :'<div class="card empty">No computers connected. See Connect to add one.</div>'}
-function renderApprovals(){const pending=approvals.filter(a=>a.status==='pending'),cnt=$('#approval-count');cnt.hidden=!pending.length;cnt.textContent=pending.length;
+function renderApprovals(){const pending=approvals.filter(a=>a.status==='pending'&&!(a.expires_at&&a.expires_at*1000<Date.now())),cnt=$('#approval-count');cnt.hidden=!pending.length;cnt.textContent=pending.length;
   $('#approvals').innerHTML=pending.length?pending.map(a=>`<div class="card" data-id="${esc(a.approval_id)}"><div class="card-head"><div><h2>${esc(a.job_id)}</h2>
    <p>on ${esc(a.node_name)} · ${a.kind==='coding-task'?`${esc(a.agent)} · ${esc(a.repo)}`:esc(a.image)}</p></div>${badge('input-required')}</div><div class="card-body">
    <p>${a.kind==='coding-task'?`Approve coding task: <strong>${esc(a.title)}</strong>. The node will check the diff before it commits or pushes.`:`Asks for ${esc(a.cpus)} CPU · ${esc(a.mem_gb)} GB · ${esc(a.timeout_s)} s. Lower the limits below to approve with less.`}</p>
@@ -642,7 +699,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-action],[
   if(el.dataset.prompt){$('#plan-goal').value=el.dataset.prompt.replace('{w}',$('#plan-job').value==='fashion_mnist'?'Fashion-MNIST':'the quick system test');$('#plan-goal').focus();return}
   if(el.dataset.project)return setProject(el.dataset.project);
   if(el.dataset.sweep){location.hash='experiments';return selectSweep(el.dataset.sweep)}
-  const id=el.dataset.id;({'ob-start':()=>obShow('connect'),'ob-skip':obClose,'ob-done':obClose,
+  const id=el.dataset.id;({'stop-run':stopRun,'ob-start':()=>obShow('connect'),'ob-skip':obClose,'ob-done':obClose,
 'ob-minus':()=>obSetCount(ob.count-1),'ob-plus':()=>obSetCount(ob.count+1),
    'ob-open':()=>{ob.open=Number(el.dataset.i);renderOnboard()},
    'ob-use':()=>{ob.laptops[Number(el.dataset.i)].name=el.dataset.name;renderOnboard()},

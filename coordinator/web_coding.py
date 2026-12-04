@@ -20,6 +20,7 @@ class WebCodingPlanner:
         self.db, self.llm, self.runner = db, llm, runner
         self.context_reader = context_reader
         self.tasks: set[asyncio.Task] = set()
+        self.running: dict[str, asyncio.Task] = {}
 
     def use_local_hub(self, port: int) -> None:
         if not os.environ.get("HUB_URL"):
@@ -72,7 +73,25 @@ class WebCodingPlanner:
         task = asyncio.create_task(self._finish(thread_id, {"approved": True, **({"tasks": tasks} if tasks else {})}))
         self.tasks.add(task)
         task.add_done_callback(self.tasks.discard)
+        self.running[thread_id] = task
+        task.add_done_callback(lambda _t: self.running.pop(thread_id, None))
         return running
+
+    async def stop(self, thread_id: str) -> dict:
+        """Stop a running (or still-to-approve) plan from the website: cancel its background task, which cancels
+        the A2A task on the laptop and kills the job or coding agent, then record it as cancelled."""
+        record = self.ledger.get_plan(thread_id)
+        if not record:
+            raise LookupError("unknown planning thread")
+        if record.get("status") not in ("running", "awaiting-approval", "planned"):
+            raise RuntimeError(f"plan is already {record.get('status')}")
+        task = self.running.pop(thread_id, None)
+        if task and not task.done():
+            task.cancel()
+            await asyncio.wait([task], timeout=15)
+        updated = {**record, "status": "cancelled", "error": "stopped from the website", "updated_at": time.time()}
+        self.ledger.upsert_plan(thread_id, updated)
+        return updated
 
     async def _finish(self, thread_id: str, answer: dict) -> None:
         record = self.get(thread_id) or {}

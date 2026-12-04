@@ -34,6 +34,7 @@ class WebPlanner:
         self.llm = llm
         self.runner = runner or sweep_runner(self.hub)
         self.tasks: set[asyncio.Task] = set()
+        self.running: dict[str, asyncio.Task] = {}
 
     def jobs(self) -> list[str]:
         if not self.job_root.exists():
@@ -145,9 +146,27 @@ class WebPlanner:
             task = asyncio.create_task(self._finish(thread_id, answer))
             self.tasks.add(task)
             task.add_done_callback(self.tasks.discard)
+            self.running[thread_id] = task
+            task.add_done_callback(lambda _t: self.running.pop(thread_id, None))
             return running
         state = await start_or_resume(thread_id, self._current_llm(), self.runner, db=self.db, resume=answer)
         updated = self._view(thread_id, {**record, "updated_at": time.time()}, state)
+        self.ledger.upsert_plan(thread_id, updated)
+        return updated
+
+    async def stop(self, thread_id: str) -> dict:
+        """Stop a running (or still-to-approve) plan from the website: cancel its background task, which cancels
+        the A2A task on the laptop and kills the job or coding agent, then record it as cancelled."""
+        record = self.ledger.get_plan(thread_id)
+        if not record:
+            raise LookupError("unknown planning thread")
+        if record.get("status") not in ("running", "awaiting-approval", "planned"):
+            raise RuntimeError(f"plan is already {record.get('status')}")
+        task = self.running.pop(thread_id, None)
+        if task and not task.done():
+            task.cancel()
+            await asyncio.wait([task], timeout=15)
+        updated = {**record, "status": "cancelled", "error": "stopped from the website", "updated_at": time.time()}
         self.ledger.upsert_plan(thread_id, updated)
         return updated
 

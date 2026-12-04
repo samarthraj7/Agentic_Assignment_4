@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import math
 import threading
+import time
 from collections.abc import Awaitable, Callable
 from datetime import date
 
@@ -43,7 +44,7 @@ SignNoteFn = Callable[[VerificationNote], VerificationNote]
 ApprovalCreatedFn = Callable[[ApprovalRequest], Awaitable[None]]
 ApprovalFn = Callable[[JobManifest, ApprovalCreatedFn], Awaitable[ApprovalRequest]]
 CodingApprovalFn = Callable[[CodingTask, ApprovalCreatedFn], Awaitable[ApprovalRequest]]
-CodingFn = Callable[[CodingTask, threading.Event], CodingResult]
+CodingFn = Callable[..., CodingResult]  # (task, stop_event, on_progress)
 
 
 class MeshNodeExecutor(AgentExecutor):
@@ -120,8 +121,22 @@ class MeshNodeExecutor(AgentExecutor):
                     await say(TaskState.TASK_STATE_WORKING,
                               f"coding task {coding_task.task_id} accepted on node {self.node_id}")
                     stop = self._stops[task.id] = threading.Event()
+                    loop = asyncio.get_running_loop()
+                    sent = {"at": 0.0, "text": ""}
+
+                    def on_progress(phase: str, text: str) -> None:
+                        # Called from the coding thread. Phase changes always go out; the agent's own
+                        # chatter is throttled so the hub's database is not written for every line.
+                        now = time.monotonic()
+                        if text == sent["text"] or (phase == "agent" and now - sent["at"] < 0.7):
+                            return
+                        sent.update(at=now, text=text)
+                        asyncio.run_coroutine_threadsafe(say(
+                            TaskState.TASK_STATE_WORKING, text,
+                            {"agent_event": {"phase": phase, "text": text[:300], "at": time.time()}}), loop)
+
                     try:
-                        result = await asyncio.to_thread(self.run_coding, coding_task, stop)
+                        result = await asyncio.to_thread(self.run_coding, coding_task, stop, on_progress)
                     finally:
                         self._stops.pop(task.id, None)
                     if approval_id:

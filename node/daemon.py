@@ -312,8 +312,9 @@ class NodeDaemon:
             self.node_id, self.grant, report=self.report, guardian=guardian, sign_note=sign_note,
             request_approval=self.request_approval, is_paused=lambda: self.paused,
             request_coding_approval=self.request_coding_approval,
-            run_coding=lambda task, stop: execute_coding_task(
-                task, self.node_id, self.grant, WorkspaceManager(self.home / "workspaces"), stop_event=stop))
+            run_coding=lambda task, stop, progress=None: execute_coding_task(
+                task, self.node_id, self.grant, WorkspaceManager(self.home / "workspaces"), stop_event=stop,
+                on_progress=progress))
         pause_watch = asyncio.create_task(self._pause_watch())
         grant_watch = asyncio.create_task(self._grant_watch())
         server = uvicorn.Server(uvicorn.Config(build_app(self.card, executor), host="127.0.0.1",

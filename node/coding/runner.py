@@ -62,7 +62,15 @@ def _docker_test(command: list[str], cwd: Path, timeout_s: int) -> tuple[bool, s
 
 
 def execute_coding_task(task: CodingTask, node_id: str, grant: Grant, workspaces: WorkspaceManager,
-                        agent_runner=run_agent, stop_event: threading.Event | None = None) -> CodingResult:
+                        agent_runner=run_agent, stop_event: threading.Event | None = None,
+                        on_progress=None) -> CodingResult:
+    """Run one coding task. `on_progress(phase, text)` gets short live updates for the website."""
+    def progress(phase: str, text: str) -> None:
+        if on_progress:
+            try:
+                on_progress(phase, text)
+            except Exception:  # noqa: BLE001 - progress is best effort
+                pass
     branch = task.base_branch if task.setup_task else task.run_branch
     base = dict(task_id=task.task_id, plan_id=task.plan_id, node_id=node_id, agent=task.agent,
                 branch=branch, expected_sha=task.expected_sha)
@@ -74,12 +82,14 @@ def execute_coding_task(task: CodingTask, node_id: str, grant: Grant, workspaces
         return CodingResult(**base, status="rejected", reason="requested coding agent is not connected")
     if task.timeout_s > grant.max_coding_task_seconds:
         return CodingResult(**base, status="rejected", reason="task timeout exceeds the owner grant")
+    progress("workspace", f"Preparing {task.repo} at {(task.expected_sha or branch)[:12]}")
     try:
         workspace = workspaces.prepare(task)
     except WorkspaceError as exc:
         return CodingResult(**base, status="failed", reason=f"workspace preparation failed: {exc}")
 
     if task.verification_only:
+        progress("tests", "Running the full test suite in the offline sandbox: " + " ".join(task.acceptance_command))
         passed, output = _docker_test(task.acceptance_command, workspace, min(task.timeout_s, 600))
         return CodingResult(**base, status="completed" if passed else "failed",
                             commit_sha=task.expected_sha or "", test_passed=passed, test_output=output,
@@ -89,19 +99,33 @@ def execute_coding_task(task: CodingTask, node_id: str, grant: Grant, workspaces
               f"You may change only: {', '.join(task.allowed_files) if task.allowed_files else 'files needed for the task'}.\n"
               f"The acceptance command is: {' '.join(task.acceptance_command)}")
     runs: list[AgentRun] = []
+    agent_label = "Claude Code" if task.agent == "claude-code" else "Codex"
+
     def invoke_agent(text: str) -> AgentRun:
+        progress("agent", f"{agent_label} attempt {len(runs) + 1} started")
         if agent_runner is run_agent:
             return agent_runner(task.agent, workspace, text, task.timeout_s, task.max_budget_usd,
-                                stop_event=stop_event)
+                                stop_event=stop_event, on_event=lambda line: progress("agent", line))
         return agent_runner(task.agent, workspace, text, task.timeout_s, task.max_budget_usd)
+
+    def check() -> tuple[bool, str, object]:
+        progress("tests", "Running the task's tests: " + " ".join(task.acceptance_command))
+        ok, out = _test(task.acceptance_command, workspace, min(task.timeout_s, 600))
+        progress("tests", "Tests passed" if ok else "Tests failed")
+        verdict = None
+        if ok:
+            progress("guardian", "Guardian is checking the change")
+            verdict = check_coding_diff(task, node_id, workspace, grant)
+            progress("guardian", "Guardian approved the change" if verdict.verdict == "pass" else
+                     "Guardian rejected the change: " + "; ".join(c.detail for c in verdict.checks if not c.passed)[:200])
+        return ok, out, verdict
 
     first = invoke_agent(prompt)
     runs.append(first)
     if stop_event and stop_event.is_set():
         return CodingResult(**base, status="failed", log_tail=first.log[-8000:], attempts=1,
                             reason="owner kill switch stopped the coding agent")
-    passed, test_output = _test(task.acceptance_command, workspace, min(task.timeout_s, 600))
-    note = check_coding_diff(task, node_id, workspace, grant) if passed else None
+    passed, test_output, note = check()
     if (first.exit_code or not passed or (note and note.verdict == "fail")) and not first.timed_out:
         failure = test_output[-8000:] if not passed else (note.reason + ": " + "; ".join(
             check.detail for check in note.checks if not check.passed))
@@ -111,8 +135,8 @@ def execute_coding_task(task: CodingTask, node_id: str, grant: Grant, workspaces
         if stop_event and stop_event.is_set():
             return CodingResult(**base, status="failed", log_tail=second.log[-8000:], attempts=len(runs),
                                 reason="owner kill switch stopped the coding agent")
-        passed, test_output = _test(task.acceptance_command, workspace, min(task.timeout_s, 600))
-        note = check_coding_diff(task, node_id, workspace, grant) if passed else note
+        passed, test_output, retry_note = check()
+        note = retry_note or note
     if not passed:
         return CodingResult(**base, status="failed", test_passed=False, test_output=test_output,
                             log_tail=runs[-1].log[-8000:], attempts=len(runs),
@@ -127,6 +151,7 @@ def execute_coding_task(task: CodingTask, node_id: str, grant: Grant, workspaces
                             input_tokens=sum(r.input_tokens for r in runs),
                             output_tokens=sum(r.output_tokens for r in runs),
                             reason="Guardian rejected the coding diff")
+    progress("git", f"Committing and pushing to {branch}")
     try:
         sha = workspaces.commit_and_push(workspace, task)
     except WorkspaceError as exc:
@@ -136,6 +161,7 @@ def execute_coding_task(task: CodingTask, node_id: str, grant: Grant, workspaces
                             input_tokens=sum(r.input_tokens for r in runs),
                             output_tokens=sum(r.output_tokens for r in runs),
                             guardian_note=note, reason=f"commit or push failed: {exc}")
+    progress("git", f"Pushed {sha[:7]} to {branch}")
     return CodingResult(**base, status="completed", commit_sha=sha, test_passed=True,
                         test_output=test_output, log_tail=runs[-1].log[-8000:], attempts=len(runs),
                         cost_usd=sum(r.cost_usd for r in runs),

@@ -34,7 +34,8 @@ from shared.signing import node_id_for, verify
 MAX_CLOCK_SKEW_S = 120
 HOP_HEADERS = {"host", "content-length", "connection", "transfer-encoding", "keep-alive", "upgrade", "authorization"}
 SWEEP_EVENT_TYPES = {"sweep-start", "assignment", "status", "metric", "correction", "result", "verification", "sweep-complete"}
-CODING_EVENT_TYPES = {"coding-assignment", "coding-result", "coding-reassign", "coding-verification", "coding-complete"}
+CODING_EVENT_TYPES = {"coding-assignment", "coding-result", "coding-reassign", "coding-verification", "coding-complete",
+                      "coding-progress", "coding-cancelled"}
 
 
 class Tunnel:
@@ -177,6 +178,36 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
                      approved=body["approved"], feedback=bool(body.get("feedback")))
         return record
 
+    @app.post("/plans/{thread_id}/stop")
+    async def stop_plan(thread_id: str, request: Request):
+        """Terminate a run from the website. Its laptops are told to stop, and its pending approvals go away."""
+        auth.check(request)
+        limiter.hit(request, "plan-decision", thread_id)
+        record = app.state.ledger.get_plan(thread_id)
+        if not record:
+            raise HTTPException(404, "unknown planning thread")
+        planner = app.state.web_coding_planner if record.get("kind") == "coding" else app.state.web_planner
+        try:
+            record = await planner.stop(thread_id)
+        except LookupError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc)) from exc
+        cleared = []
+        for approval in app.state.ledger.list_approvals(500):
+            if approval.get("status") == "pending" and str(approval.get("job_id", "")).startswith(f"{thread_id}-"):
+                approval.update({"status": "denied", "reason": "experiment stopped", "cancelled": True,
+                                 "decided_at": time.time()})
+                app.state.ledger.upsert_approval(approval["approval_id"], approval)
+                cleared.append(approval["approval_id"])
+        if record.get("kind") == "coding" and (run := app.state.ledger.get_sweep(_coding_key(thread_id))):
+            if run.get("status") == "running":
+                app.state.ledger.upsert_sweep(_coding_key(thread_id), {**run, "status": "cancelled",
+                                                                        "updated_at": time.time()})
+        audit.append("plan.stop", f"initiator@{client_ip(request)}", thread_id=thread_id,
+                     approvals_cleared=len(cleared))
+        return {**record, "approvals_cleared": cleared}
+
     @app.post("/plans/{thread_id}/github-commit")
     async def commit_plan_report(thread_id: str, request: Request):
         """The initiator approves the final result; only then is the report committed to the project repo."""
@@ -290,7 +321,7 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
         limiter.hit(request, "sweep-write")
         if not plan_id or len(plan_id) > 64 or body.get("plan_id") not in (None, plan_id):
             raise HTTPException(422, "invalid coding plan id")
-        if body.get("status") not in ("running", "completed", "failed", "needs-human"):
+        if body.get("status") not in ("running", "completed", "failed", "needs-human", "cancelled"):
             raise HTTPException(422, "invalid coding run status")
         key = _coding_key(plan_id)
         existing = app.state.ledger.get_sweep(key) or {}
@@ -313,6 +344,8 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
         if body.get("type") not in CODING_EVENT_TYPES:
             raise HTTPException(422, "invalid coding event type")
         stored = app.state.ledger.add_sweep_event(key, {**body, "plan_id": plan_id})
+        if body["type"] == "coding-progress":  # live agent chatter: stored for the page, not hash-chained
+            return stored
         audit.append(body["type"], f"coordinator@{client_ip(request)}",
                      node_id=str(body.get("node_id", "")), plan_id=plan_id,
                      task_id=body.get("task_id"), commit_sha=body.get("commit_sha"))

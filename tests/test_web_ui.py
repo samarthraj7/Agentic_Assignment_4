@@ -80,3 +80,11 @@ def test_background_experiment_selection_does_not_leave_the_current_page():
     # Approvals (and every other tab) flipped back to Experiments when the page auto-selected the latest run.
     body = APP_HTML[APP_HTML.index("async function selectSweep"):APP_HTML.index("function connectStream")]
     assert "show(" not in body
+
+
+def test_running_coding_view_shows_live_agent_activity_and_a_stop_button():
+    for text in ("What the agents are doing", 'id="coding-activity"', 'id="coding-now"', "Stop experiment",
+                 "/coding-runs/${encodeURIComponent(activePlan.thread_id)}/events?after=", "/stop`",
+                 "cancelled:'Stopped'"):
+        assert text in APP_HTML
+    assert "a.expires_at*1000<Date.now()" in APP_HTML  # expired approvals are not shown as pending

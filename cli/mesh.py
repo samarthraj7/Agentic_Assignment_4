@@ -76,55 +76,65 @@ async def submit(job: JobManifest, node_id: str, hub: str = HUB, on_event=print,
                                                  parts=[new_data_part(job.model_dump())]))
         result = None
         task_id, seen = "", []
-        async for ev in client.send_message(req):
-            if ev.HasField("task"):
-                task_id = ev.task.id
-            elif ev.HasField("status_update"):
-                task_id = task_id or ev.status_update.task_id
-            if ev.HasField("status_update"):
-                st = ev.status_update.status
-                data = get_data_parts(st.message.parts) if st.HasField("message") else []
-                text = " ".join(p.text for p in st.message.parts if p.text) if st.HasField("message") else ""
-                if data and "metric" in data[0]:
-                    m = data[0]["metric"]
-                    m["metrics"] = {k: float(v) for k, v in m["metrics"].items()}  # "nan"/"inf" arrive as strings
-                    on_event(f"  step {int(m['step'])}: " + ", ".join(f"{k}={v:.4g}" for k, v in m["metrics"].items()))
-                    if on_update:
-                        await on_update({"type": "metric", "job_id": job.job_id,
-                                         "node_id": node_id, "metric": m})
-                    seen.append({"step": int(m["step"]), "metrics": m["metrics"]})
-                    if abort_if and (why := abort_if(int(m["step"]), m["metrics"])):
-                        on_event(f"[abort] {why}")
-                        if task_id:
-                            await client.cancel_task(CancelTaskRequest(id=task_id))
-                        aborted = {"job_id": job.job_id, "node_id": node_id, "status": "failed",
-                                   "reason": f"aborted by coordinator: {why}", "metrics": seen}
+        try:
+            async for ev in client.send_message(req):
+                if ev.HasField("task"):
+                    task_id = ev.task.id
+                elif ev.HasField("status_update"):
+                    task_id = task_id or ev.status_update.task_id
+                if ev.HasField("status_update"):
+                    st = ev.status_update.status
+                    data = get_data_parts(st.message.parts) if st.HasField("message") else []
+                    text = " ".join(p.text for p in st.message.parts if p.text) if st.HasField("message") else ""
+                    if data and "metric" in data[0]:
+                        m = data[0]["metric"]
+                        m["metrics"] = {k: float(v) for k, v in m["metrics"].items()}  # "nan"/"inf" arrive as strings
+                        on_event(f"  step {int(m['step'])}: " + ", ".join(f"{k}={v:.4g}" for k, v in m["metrics"].items()))
                         if on_update:
-                            await on_update({"type": "result", "job_id": job.job_id,
-                                             "node_id": node_id, "run": aborted})
-                        return aborted
-                else:
-                    display_state = TaskState.Name(st.state).removeprefix("TASK_STATE_").lower()
-                    state = display_state.replace("_", "-")
-                    on_event(f"[{display_state}] {text}")
+                            await on_update({"type": "metric", "job_id": job.job_id,
+                                             "node_id": node_id, "metric": m})
+                        seen.append({"step": int(m["step"]), "metrics": m["metrics"]})
+                        if abort_if and (why := abort_if(int(m["step"]), m["metrics"])):
+                            on_event(f"[abort] {why}")
+                            if task_id:
+                                await client.cancel_task(CancelTaskRequest(id=task_id))
+                            aborted = {"job_id": job.job_id, "node_id": node_id, "status": "failed",
+                                       "reason": f"aborted by coordinator: {why}", "metrics": seen}
+                            if on_update:
+                                await on_update({"type": "result", "job_id": job.job_id,
+                                                 "node_id": node_id, "run": aborted})
+                            return aborted
+                    else:
+                        display_state = TaskState.Name(st.state).removeprefix("TASK_STATE_").lower()
+                        state = display_state.replace("_", "-")
+                        on_event(f"[{display_state}] {text}")
+                        if on_update:
+                            await on_update({"type": "status", "job_id": job.job_id,
+                                             "node_id": node_id, "state": state, "text": text})
+                        if data and st.state in (TaskState.TASK_STATE_REJECTED, TaskState.TASK_STATE_INPUT_REQUIRED):
+                            result = data[0]
+                            if on_update and "status" in result:
+                                await on_update({"type": "result", "job_id": job.job_id,
+                                                 "node_id": node_id, "run": result})
+                elif ev.HasField("artifact_update"):
+                    result = get_data_parts(ev.artifact_update.artifact.parts)[0]
                     if on_update:
-                        await on_update({"type": "status", "job_id": job.job_id,
-                                         "node_id": node_id, "state": state, "text": text})
-                    if data and st.state in (TaskState.TASK_STATE_REJECTED, TaskState.TASK_STATE_INPUT_REQUIRED):
-                        result = data[0]
-                        if on_update and "status" in result:
-                            await on_update({"type": "result", "job_id": job.job_id,
-                                             "node_id": node_id, "run": result})
-            elif ev.HasField("artifact_update"):
-                result = get_data_parts(ev.artifact_update.artifact.parts)[0]
-                if on_update:
-                    await on_update({"type": "result", "job_id": job.job_id,
-                                     "node_id": node_id, "run": result})
+                        await on_update({"type": "result", "job_id": job.job_id,
+                                         "node_id": node_id, "run": result})
+        except asyncio.CancelledError:
+            if task_id:  # the run was stopped: the node kills the container
+                try:
+                    await asyncio.shield(client.cancel_task(CancelTaskRequest(id=task_id)))
+                except Exception:  # noqa: BLE001 - best effort while stopping
+                    pass
+            raise
         return result
 
 
 async def submit_coding(task: CodingTask, node_id: str, hub: str = HUB, on_event=print,
-                        on_update: UpdateFn | None = None) -> CodingResult:
+                        on_update: UpdateFn | None = None, on_progress=None) -> CodingResult:
+    """`on_progress(event)` receives the node's live updates ({"phase", "text", "at"}). If this coroutine is
+    cancelled (the run was stopped), the node is told to cancel the A2A task, which kills the coding agent."""
     """Send a CodingTask through the same signed-card A2A relay used by ML jobs."""
     async with httpx.AsyncClient(timeout=None, headers=hub_headers()) as h:
         nodes = (await h.get(f"{hub}/nodes")).json()
@@ -136,21 +146,36 @@ async def submit_coding(task: CodingTask, node_id: str, hub: str = HUB, on_event
         req = SendMessageRequest(message=Message(message_id=uuid.uuid4().hex, role=Role.ROLE_USER,
                                                  parts=[new_data_part(task.model_dump())]))
         result = None
-        async for ev in client.send_message(req):
-            if ev.HasField("status_update"):
-                status = ev.status_update.status
-                text = " ".join(part.text for part in status.message.parts if part.text) if status.HasField("message") else ""
-                if text:
-                    on_event(text)
-                data = get_data_parts(status.message.parts) if status.HasField("message") else []
-                if data and data[0].get("kind") == "coding-result":
-                    result = data[0]
-            elif ev.HasField("artifact_update"):
-                data = get_data_parts(ev.artifact_update.artifact.parts)
-                if data:
-                    result = data[0]
-            if on_update and result:
-                await on_update({"type": "coding-result", **result})
+        task_id = ""
+        try:
+            async for ev in client.send_message(req):
+                if ev.HasField("task"):
+                    task_id = ev.task.id
+                elif ev.HasField("status_update"):
+                    task_id = task_id or ev.status_update.task_id
+                if ev.HasField("status_update"):
+                    status = ev.status_update.status
+                    text = " ".join(part.text for part in status.message.parts if part.text) if status.HasField("message") else ""
+                    if text:
+                        on_event(text)
+                    data = get_data_parts(status.message.parts) if status.HasField("message") else []
+                    if data and data[0].get("kind") == "coding-result":
+                        result = data[0]
+                    elif data and "agent_event" in data[0] and on_progress:
+                        await on_progress(data[0]["agent_event"])
+                elif ev.HasField("artifact_update"):
+                    data = get_data_parts(ev.artifact_update.artifact.parts)
+                    if data:
+                        result = data[0]
+                if on_update and result:
+                    await on_update({"type": "coding-result", **result})
+        except asyncio.CancelledError:
+            if task_id:  # stop the agent on the laptop, not just this connection
+                try:
+                    await asyncio.shield(client.cancel_task(CancelTaskRequest(id=task_id)))
+                except Exception:  # noqa: BLE001 - best effort while stopping
+                    pass
+            raise
         if not result:
             return CodingResult(task_id=task.task_id, plan_id=task.plan_id, node_id=node_id,
                                 agent=task.agent, status="failed", branch=task.run_branch,
