@@ -23,6 +23,8 @@ from langgraph.types import Command, interrupt
 from coordinator.llm import LLM
 from coordinator.planner import SweepPlan, make_plan, validate_plan, job_interface
 from shared.schemas import JobManifest
+from shared.schemas import CodingPlan
+from coordinator.coding_planner import make_coding_plan, validate_coding_plan
 
 Runner = Callable[[JobManifest, SweepPlan], Awaitable[dict]]
 
@@ -137,6 +139,83 @@ async def start_or_resume(thread_id: str, llm: LLM | None, runner: Runner, db: s
         payload = Command(resume=resume) if resume is not None else inputs
         return await graph.ainvoke(payload, config)
 
+    if checkpointer is not None:
+        return await invoke(checkpointer)
+    if os.environ.get("MESH_GRAPH_CHECKPOINTER") == "firestore":
+        from coordinator.firestore_checkpoint import FirestoreSaver
+        return await invoke(FirestoreSaver())
+    async with AsyncSqliteSaver.from_conn_string(db or default_db()) as saver:
+        return await invoke(saver)
+
+
+class CodingState(TypedDict, total=False):
+    goal: str
+    repo: str
+    base_branch: str
+    repo_tree: list[str]
+    readme: str
+    empty_repo: bool
+    plan: dict
+    plan_problems: list[str]
+    approval: dict
+    outcome: dict
+    report: str
+    status: str
+
+
+CodingRunner = Callable[[CodingPlan], Awaitable[dict]]
+
+
+def build_coding_graph(llm: LLM | None, runner: CodingRunner, checkpointer):
+    async def plan_node(state: CodingState) -> CodingState:
+        plan, problems = make_coding_plan(
+            state["goal"], state["repo"], state.get("base_branch", "main"),
+            state.get("repo_tree", []), state.get("readme", ""), state.get("empty_repo", False), llm)
+        return {"plan": plan.model_dump(), "plan_problems": problems, "status": "planned"}
+
+    async def approve_node(state: CodingState) -> CodingState:
+        answer = interrupt({"question": "Approve this ordered coding task chain?", "plan": state["plan"],
+                            "plan_problems": state.get("plan_problems", [])})
+        if not answer.get("approved"):
+            return {"approval": answer, "status": "rejected"}
+        plan = CodingPlan.model_validate({**state["plan"], **({"tasks": answer["tasks"],
+                                                               "source": "human-edited"}
+                                                              if answer.get("tasks") else {})})
+        if errors := validate_coding_plan(plan, state["repo"], state.get("empty_repo", False)):
+            raise ValueError("human-edited coding plan is invalid: " + "; ".join(errors))
+        return {"approval": answer, "plan": plan.model_dump(), "status": "approved"}
+
+    async def run_node(state: CodingState) -> CodingState:
+        return {"outcome": await runner(CodingPlan.model_validate(state["plan"]))}
+
+    async def report_node(state: CodingState) -> CodingState:
+        outcome = state["outcome"]
+        completed = sum(item.get("status") == "completed" for item in outcome.get("tasks", []))
+        return {"status": outcome.get("status", "failed"),
+                "report": (f"Coding chain {outcome.get('plan_id')} finished: {outcome.get('status')}. "
+                           f"{completed} task result(s) completed on branch {outcome.get('branch')}.")}
+
+    graph = StateGraph(CodingState)
+    graph.add_node("plan", plan_node)
+    graph.add_node("approve", approve_node)
+    graph.add_node("run", run_node)
+    graph.add_node("report", report_node)
+    graph.add_edge(START, "plan")
+    graph.add_edge("plan", "approve")
+    graph.add_conditional_edges("approve", lambda state: "run" if state["status"] == "approved" else END,
+                                {"run": "run", END: END})
+    graph.add_edge("run", "report")
+    graph.add_edge("report", END)
+    return graph.compile(checkpointer=checkpointer)
+
+
+async def start_or_resume_coding(thread_id: str, llm: LLM | None, runner: CodingRunner,
+                                 db: str | None = None, inputs: CodingState | None = None,
+                                 resume: dict | None = None, checkpointer=None) -> CodingState:
+    async def invoke(saver):
+        graph = build_coding_graph(llm, runner, saver)
+        config = {"configurable": {"thread_id": f"coding:{thread_id}"}}
+        return await graph.ainvoke(Command(resume=resume) if resume is not None else inputs, config)
     if checkpointer is not None:
         return await invoke(checkpointer)
     if os.environ.get("MESH_GRAPH_CHECKPOINTER") == "firestore":

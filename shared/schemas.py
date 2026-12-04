@@ -197,6 +197,25 @@ class CodingTaskSpec(BaseModel):
         return value
 
 
+class CodingPlan(BaseModel):
+    repo: str
+    base_branch: str = "main"
+    language: Literal["python", "javascript", "typescript", "go", "rust", "other"] = "python"
+    tasks: list[CodingTaskSpec] = Field(min_length=2, max_length=8)
+    rationale: str = Field(default="", max_length=1500)
+    source: Literal["llm", "llm-revised", "human-edited"] = "llm"
+
+    @field_validator("repo")
+    @classmethod
+    def _valid_repo(cls, value: str) -> str:
+        return CodingTask._repo_name(value)
+
+    @field_validator("base_branch")
+    @classmethod
+    def _valid_base(cls, value: str) -> str:
+        return CodingTask._safe_branch(value)
+
+
 class CodingChainResult(BaseModel):
     plan_id: str
     repo: str
