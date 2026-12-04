@@ -174,6 +174,61 @@ async def _plan_command(args) -> None:
               f"({llm.usage[-1].provider}/{llm.usage[-1].location}: {llm.model})")
 
 
+def _agent_command(args) -> None:
+    from node.coding.agents import canonical_agent, check_agents, inspect_agent, run_agent
+    from node.daemon import load_grant
+    home = Path(os.environ.get("MESH_HOME", Path.home() / ".experimentmesh"))
+    if args.agent_action == "check":
+        agents, (git_ok, git_detail) = check_agents()
+        for info in agents:
+            state = "signed in" if info.signed_in else "not signed in"
+            print(f"{info.name}: {'found' if info.installed else 'missing'}"
+                  + (f" · {info.version} · {state}" if info.installed else "")
+                  + (f" · {info.detail}" if info.detail else ""))
+        print(f"github push: {'ready' if git_ok else 'not ready'} · {git_detail}")
+        return
+    agent = canonical_agent(args.agent_name)
+    grant = load_grant(home, os.environ.get("NODE_NAME", "owner"))
+    if args.agent_action == "connect":
+        info = inspect_agent(agent)
+        agents, (git_ok, git_detail) = check_agents()
+        del agents
+        if not info.installed:
+            raise SystemExit(f"{info.command} is missing; install it first")
+        if not info.signed_in:
+            fix = "run: claude, then /login" if agent == "claude-code" else "run: codex login"
+            raise SystemExit(f"{agent} is not signed in; {fix}")
+        if not git_ok:
+            raise SystemExit(f"GitHub push is not ready: {git_detail}")
+        updated = grant.model_copy(update={
+            "coding": True,
+            "coding_agents": list(dict.fromkeys([*grant.coding_agents, agent])),
+            "allowed_repos": list(dict.fromkeys([*grant.allowed_repos, args.repo])),
+        })
+        path = home / "grant.json"
+        temporary = path.with_suffix(".json.tmp")
+        temporary.write_text(updated.model_dump_json(indent=2))
+        temporary.replace(path)
+        print(f"connected {agent} for {args.repo}; the running node will reload this grant")
+        return
+    if args.agent_action == "disconnect":
+        remaining = [item for item in grant.coding_agents if item != agent]
+        updated = grant.model_copy(update={"coding_agents": remaining, "coding": bool(remaining)})
+        path = home / "grant.json"
+        temporary = path.with_suffix(".json.tmp")
+        temporary.write_text(updated.model_dump_json(indent=2))
+        temporary.replace(path)
+        print(f"disconnected {agent}")
+        return
+    info = inspect_agent(agent)
+    if not info.installed or not info.signed_in:
+        raise SystemExit(f"{agent} is unavailable or signed out")
+    result = run_agent(agent, Path.cwd(), "Do not edit files. Reply with exactly: ExperimentMesh agent ready.",
+                       timeout_s=120, max_budget_usd=0.25)
+    print(result.last_message or result.log[-1000:])
+    raise SystemExit(0 if result.exit_code == 0 else 1)
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="mesh")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -181,6 +236,16 @@ def main(argv=None) -> None:
     sub.add_parser("runs")
     doctor = sub.add_parser("doctor", help="check Docker, hub, clock, grant, GPU and Ollama readiness")
     doctor.add_argument("--json", action="store_true", help="machine-readable check results")
+    agent = sub.add_parser("agent", help="check, connect, disconnect or test a local coding agent")
+    agent_sub = agent.add_subparsers(dest="agent_action", required=True)
+    agent_sub.add_parser("check")
+    connect = agent_sub.add_parser("connect")
+    connect.add_argument("agent_name", choices=["claude", "claude-code", "codex"])
+    connect.add_argument("--repo", required=True, help="allowed GitHub repository as owner/name")
+    disconnect = agent_sub.add_parser("disconnect")
+    disconnect.add_argument("agent_name", choices=["claude", "claude-code", "codex"])
+    test_agent = agent_sub.add_parser("test")
+    test_agent.add_argument("agent_name", choices=["claude", "claude-code", "codex"])
     pl = sub.add_parser("plan", help="LLM-planned sweep with human approval (LangGraph)")
     pl.add_argument("goal", nargs="?", default="")
     pl.add_argument("job_dir", type=Path, nargs="?")
@@ -210,6 +275,9 @@ def main(argv=None) -> None:
     w.add_argument("--divergence-factor", type=float, default=5.0, help="abort when loss exceeds this x initial")
     args = ap.parse_args(argv)
 
+    if args.cmd == "agent":
+        _agent_command(args)
+        return
     if args.cmd == "plan":
         asyncio.run(_plan_command(args))
         return

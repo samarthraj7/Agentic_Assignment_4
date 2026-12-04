@@ -1,0 +1,73 @@
+"""Execute one approved coding task in a node-owned workspace."""
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+from node.coding.agents import AgentRun, run_agent
+from node.coding.workspace import WorkspaceError, WorkspaceManager
+from shared.schemas import CodingResult, CodingTask, Grant
+
+MAX_TEST_OUTPUT = 32_000
+
+
+def _test(command: list[str], cwd: Path, timeout_s: int) -> tuple[bool, str]:
+    try:
+        result = subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=timeout_s, check=False)
+        output = ((result.stdout or "") + (result.stderr or ""))[-MAX_TEST_OUTPUT:]
+        return result.returncode == 0, output
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return False, f"{type(exc).__name__}: {exc}"[:MAX_TEST_OUTPUT]
+
+
+def execute_coding_task(task: CodingTask, node_id: str, grant: Grant, workspaces: WorkspaceManager,
+                        agent_runner=run_agent) -> CodingResult:
+    branch = task.base_branch if task.setup_task else task.run_branch
+    base = dict(task_id=task.task_id, plan_id=task.plan_id, node_id=node_id, agent=task.agent,
+                branch=branch, expected_sha=task.expected_sha)
+    if not grant.coding:
+        return CodingResult(**base, status="rejected", reason="coding is disabled by the owner")
+    if task.repo not in grant.allowed_repos:
+        return CodingResult(**base, status="rejected", reason="repository is not in the owner allowlist")
+    if task.agent not in grant.coding_agents:
+        return CodingResult(**base, status="rejected", reason="requested coding agent is not connected")
+    if task.timeout_s > grant.max_coding_task_seconds:
+        return CodingResult(**base, status="rejected", reason="task timeout exceeds the owner grant")
+    try:
+        workspace = workspaces.prepare(task)
+    except WorkspaceError as exc:
+        return CodingResult(**base, status="failed", reason=f"workspace preparation failed: {exc}")
+
+    prompt = (f"Task {task.task_index + 1}/{task.total_tasks}: {task.title}\n{task.instructions}\n"
+              f"You may change only: {', '.join(task.allowed_files) if task.allowed_files else 'files needed for the task'}.\n"
+              f"The acceptance command is: {' '.join(task.acceptance_command)}")
+    runs: list[AgentRun] = []
+    first = agent_runner(task.agent, workspace, prompt, task.timeout_s, task.max_budget_usd)
+    runs.append(first)
+    passed, test_output = _test(task.acceptance_command, workspace, min(task.timeout_s, 600))
+    if (first.exit_code or not passed) and not first.timed_out:
+        retry_prompt = prompt + "\n\nThe first attempt failed. Fix only the task. Test output:\n" + test_output[-8000:]
+        second = agent_runner(task.agent, workspace, retry_prompt, task.timeout_s, task.max_budget_usd)
+        runs.append(second)
+        passed, test_output = _test(task.acceptance_command, workspace, min(task.timeout_s, 600))
+    if not passed:
+        return CodingResult(**base, status="failed", test_passed=False, test_output=test_output,
+                            log_tail=runs[-1].log[-8000:], attempts=len(runs),
+                            cost_usd=sum(r.cost_usd for r in runs),
+                            input_tokens=sum(r.input_tokens for r in runs),
+                            output_tokens=sum(r.output_tokens for r in runs),
+                            reason="acceptance check failed")
+    try:
+        sha = workspaces.commit_and_push(workspace, task)
+    except WorkspaceError as exc:
+        return CodingResult(**base, status="failed", test_passed=True, test_output=test_output,
+                            log_tail=runs[-1].log[-8000:], attempts=len(runs),
+                            cost_usd=sum(r.cost_usd for r in runs),
+                            input_tokens=sum(r.input_tokens for r in runs),
+                            output_tokens=sum(r.output_tokens for r in runs),
+                            reason=f"commit or push failed: {exc}")
+    return CodingResult(**base, status="completed", commit_sha=sha, test_passed=True,
+                        test_output=test_output, log_tail=runs[-1].log[-8000:], attempts=len(runs),
+                        cost_usd=sum(r.cost_usd for r in runs),
+                        input_tokens=sum(r.input_tokens for r in runs),
+                        output_tokens=sum(r.output_tokens for r in runs))

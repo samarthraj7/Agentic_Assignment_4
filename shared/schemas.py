@@ -48,6 +48,7 @@ class Telemetry(BaseModel):
     paused: bool = False  # owner kill switch engaged
     running_jobs: int = Field(default=0, ge=0)
     queue_depth: int = Field(default=0, ge=0)
+    coding_agents: list[Literal["claude-code", "codex"]] = Field(default_factory=list)
 
 
 class SimulatedNodeProfile(BaseModel):
@@ -90,6 +91,91 @@ class Grant(BaseModel):
     expires_at: float | None = None  # unix ts
     require_approval: bool = False
     approval_token: str = Field(default="", min_length=0, repr=False)
+    coding: bool = False
+    coding_agents: list[Literal["claude-code", "codex"]] = Field(default_factory=list)
+    allowed_repos: list[str] = Field(default_factory=list)
+    require_coding_approval: bool = True
+    max_coding_task_seconds: int = Field(default=900, ge=30, le=3600)
+    max_coding_diff_bytes: int = Field(default=256_000, ge=1, le=2_000_000)
+
+    @field_validator("allowed_repos")
+    @classmethod
+    def _valid_repos(cls, repos: list[str]) -> list[str]:
+        pattern = re.compile(r"^[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}$")
+        if bad := [repo for repo in repos if not pattern.fullmatch(repo)]:
+            raise ValueError(f"invalid allowed repositories: {bad}")
+        return list(dict.fromkeys(repos))
+
+    @model_validator(mode="after")
+    def _coding_agents_require_coding(self) -> Grant:
+        if self.coding_agents and not self.coding:
+            raise ValueError("coding_agents require coding=true")
+        return self
+
+
+class CodingTask(BaseModel):
+    """One ordered coding task sent to a laptop over the existing A2A relay."""
+    kind: Literal["coding-task"] = "coding-task"
+    task_id: str
+    plan_id: str
+    repo: str
+    title: str
+    instructions: str
+    acceptance_command: list[str]
+    agent: Literal["claude-code", "codex"]
+    task_index: int = Field(ge=0)
+    total_tasks: int = Field(ge=1, le=8)
+    base_branch: str = "main"
+    run_branch: str
+    expected_sha: str | None = None
+    allowed_files: list[str] = Field(default_factory=list)
+    setup_task: bool = False
+    timeout_s: int = Field(default=900, ge=30, le=3600)
+    max_budget_usd: float = Field(default=2.0, gt=0, le=10)
+
+    @field_validator("repo")
+    @classmethod
+    def _repo_name(cls, value: str) -> str:
+        if not re.fullmatch(r"[A-Za-z0-9-]{1,39}/[A-Za-z0-9._-]{1,100}", value):
+            raise ValueError("repo must be owner/name")
+        return value
+
+    @field_validator("base_branch", "run_branch")
+    @classmethod
+    def _safe_branch(cls, value: str) -> str:
+        if not re.fullmatch(r"[A-Za-z0-9._/-]{1,200}", value) or ".." in value or value.startswith(("-", "/")):
+            raise ValueError("unsafe git branch")
+        return value
+
+    @field_validator("acceptance_command")
+    @classmethod
+    def _safe_test(cls, value: list[str]) -> list[str]:
+        if not value or value[0] not in {"pytest", "python", "npm", "go", "cargo"}:
+            raise ValueError("acceptance command is not allowlisted")
+        if any("\n" in part or "\r" in part for part in value):
+            raise ValueError("acceptance command contains a newline")
+        return value
+
+
+class CodingResult(BaseModel):
+    kind: Literal["coding-result"] = "coding-result"
+    task_id: str
+    plan_id: str
+    node_id: str
+    agent: Literal["claude-code", "codex"]
+    status: Literal["completed", "failed", "rejected", "input-required"]
+    branch: str
+    commit_sha: str = ""
+    expected_sha: str | None = None
+    test_passed: bool = False
+    test_output: str = ""
+    log_tail: str = ""
+    reason: str = ""
+    attempts: int = Field(default=1, ge=0, le=3)
+    cost_usd: float = Field(default=0.0, ge=0)
+    input_tokens: int = Field(default=0, ge=0)
+    output_tokens: int = Field(default=0, ge=0)
+    guardian_note: VerificationNote | None = None
 
 
 class JobManifest(BaseModel):

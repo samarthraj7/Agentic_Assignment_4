@@ -21,7 +21,7 @@ from starlette.applications import Starlette
 from node.executor import sandbox
 from node.guardian import Guardian
 from node.policy.grants import check_grant
-from shared.schemas import (ApprovalRequest, GuardianCheck, Grant, JobManifest, RunResult, VerificationNote,
+from shared.schemas import (ApprovalRequest, CodingResult, CodingTask, GuardianCheck, Grant, JobManifest, RunResult, VerificationNote,
                             wire_safe)
 
 RPC_PATH = "/a2a"
@@ -42,17 +42,20 @@ ReportFn = Callable[[RunResult], Awaitable[None]]
 SignNoteFn = Callable[[VerificationNote], VerificationNote]
 ApprovalCreatedFn = Callable[[ApprovalRequest], Awaitable[None]]
 ApprovalFn = Callable[[JobManifest, ApprovalCreatedFn], Awaitable[ApprovalRequest]]
+CodingFn = Callable[[CodingTask], CodingResult]
 
 
 class MeshNodeExecutor(AgentExecutor):
     def __init__(self, node_id: str, grant: Grant, report: ReportFn | None = None,
                  guardian: Guardian | None = None, sign_note: SignNoteFn | None = None,
-                 request_approval: ApprovalFn | None = None, is_paused=lambda: False):
+                 request_approval: ApprovalFn | None = None, is_paused=lambda: False,
+                 run_coding: CodingFn | None = None):
         self.node_id, self.grant, self.report = node_id, grant, report
         self.guardian, self.sign_note = guardian, sign_note
         self._stops: dict[str, threading.Event] = {}
         self.is_paused = is_paused
         self.request_approval = request_approval
+        self.run_coding = run_coding
         self._day, self._jobs_today = date.today(), 0
         self._simulated_failures = 0
 
@@ -72,8 +75,35 @@ class MeshNodeExecutor(AgentExecutor):
             await updater.update_status(state, updater.new_agent_message(parts))
 
         payloads = get_data_parts(context.message.parts) if context.message else []
+        raw = payloads[0] if payloads else {}
+        if isinstance(raw, dict) and raw.get("kind") == "coding-task":
+            try:
+                coding_task = CodingTask.model_validate(raw)
+            except ValidationError as e:
+                await say(TaskState.TASK_STATE_REJECTED, f"invalid CodingTask: {e}")
+                return
+            if self.is_paused():
+                result = CodingResult(task_id=coding_task.task_id, plan_id=coding_task.plan_id,
+                                      node_id=self.node_id, agent=coding_task.agent, status="rejected",
+                                      branch=coding_task.run_branch, reason="owner paused this node")
+            elif not self.run_coding:
+                result = CodingResult(task_id=coding_task.task_id, plan_id=coding_task.plan_id,
+                                      node_id=self.node_id, agent=coding_task.agent, status="rejected",
+                                      branch=coding_task.run_branch, reason="coding runner is unavailable")
+            else:
+                await say(TaskState.TASK_STATE_WORKING,
+                          f"coding task {coding_task.task_id} accepted on node {self.node_id}")
+                result = await asyncio.to_thread(self.run_coding, coding_task)
+            await updater.add_artifact([new_data_part(wire_safe(result.model_dump()))], name="coding_result")
+            if result.status == "completed":
+                await updater.complete()
+            elif result.status == "rejected":
+                await say(TaskState.TASK_STATE_REJECTED, result.reason, result.model_dump())
+            else:
+                await say(TaskState.TASK_STATE_FAILED, result.reason, result.model_dump())
+            return
         try:
-            job = JobManifest.model_validate(payloads[0])
+            job = JobManifest.model_validate(raw)
         except (IndexError, ValidationError) as e:
             await say(TaskState.TASK_STATE_REJECTED, f"invalid JobManifest: {e}")
             return

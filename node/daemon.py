@@ -27,6 +27,8 @@ from node.a2a_server import RPC_PATH, MeshNodeExecutor, build_app
 from node.agent_card import build_agent_card, detect_capabilities
 from node.guardian import Guardian
 from node.guardian.local_llm import OllamaGuard
+from node.coding.runner import execute_coding_task
+from node.coding.workspace import WorkspaceManager
 from node.telemetry import collect_telemetry, load_simulated_profile
 from shared.schemas import ApprovalRequest, Grant, JobManifest, RunResult, Telemetry, VerificationNote, wire_safe
 from shared.card_trust import sign_card
@@ -35,10 +37,13 @@ from shared.signing import load_or_create_key, node_id_for, public_b64, sign
 log = logging.getLogger("mesh.node")
 DEFAULT_GRANT = {"owner": "", "allowed_images": ["python:3.12-slim", "experimentmesh/torch-cpu:0.1"],
                  "max_job_seconds": 1800, "max_cpus": 2.0, "max_mem_gb": 4.0, "max_jobs_per_day": 50,
-                 "require_approval": False, "approval_token": ""}
+                 "require_approval": False, "approval_token": "", "coding": False, "coding_agents": [],
+                 "allowed_repos": [], "require_coding_approval": True, "max_coding_task_seconds": 900,
+                 "max_coding_diff_bytes": 256000}
 
 
 def load_grant(home: Path, owner: str) -> Grant:
+    home.mkdir(parents=True, exist_ok=True)
     path = home / "grant.json"
     if not path.exists():  # first run: write a conservative default the owner can edit
         path.write_text(json.dumps({**DEFAULT_GRANT, "owner": owner}, indent=2))
@@ -66,7 +71,8 @@ class NodeDaemon:
                                    if self.grant.approval_token else "")
         self.simulated = load_simulated_profile(os.environ.get("MESH_SIM_PROFILE"))
         self.caps = self.simulated.capabilities if self.simulated else detect_capabilities()
-        self.card = sign_card(build_agent_card(name, f"{self.hub_url}/nodes/{self.node_id}{RPC_PATH}", self.caps),
+        self.card = sign_card(build_agent_card(name, f"{self.hub_url}/nodes/{self.node_id}{RPC_PATH}", self.caps,
+                                               self.grant.coding_agents),
                               self.key, self.node_id)
         self.local_port = _free_port()
         self.http = httpx.AsyncClient(timeout=None)
@@ -169,7 +175,36 @@ class NodeDaemon:
         return True
 
     def _live_telemetry(self) -> Telemetry:
-        return collect_telemetry(self.caps, self.simulated).model_copy(update={"paused": self.paused})
+        return collect_telemetry(self.caps, self.simulated).model_copy(
+            update={"paused": self.paused, "coding_agents": self.grant.coding_agents})
+
+    async def _grant_watch(self) -> None:
+        path = self.home / "grant.json"
+        last = path.stat().st_mtime_ns if path.exists() else 0
+        while True:
+            await asyncio.sleep(1)
+            try:
+                current = path.stat().st_mtime_ns
+                if current == last:
+                    continue
+                updated = load_grant(self.home, self.name)
+            except (OSError, ValueError) as exc:
+                log.warning("grant reload failed; keeping last valid policy: %s", exc)
+                continue
+            last = current
+            self.grant = updated
+            self.owner_token_sha256 = (hashlib.sha256(updated.approval_token.encode()).hexdigest()
+                                       if updated.approval_token else "")
+            if self.executor:
+                self.executor.grant = updated
+            self.card = sign_card(
+                build_agent_card(self.name, f"{self.hub_url}/nodes/{self.node_id}{RPC_PATH}",
+                                 self.caps, updated.coding_agents),
+                self.key, self.node_id)
+            with contextlib.suppress(OSError, httpx.HTTPError):
+                await self.register()
+                await self.report_telemetry(self._live_telemetry())
+            log.info("reloaded owner grant; coding agents=%s", updated.coding_agents)
 
     async def _pause_watch(self) -> None:
         last = self.paused
@@ -247,8 +282,11 @@ class NodeDaemon:
 
         executor = self.executor = MeshNodeExecutor(
             self.node_id, self.grant, report=self.report, guardian=guardian, sign_note=sign_note,
-            request_approval=self.request_approval, is_paused=lambda: self.paused)
+            request_approval=self.request_approval, is_paused=lambda: self.paused,
+            run_coding=lambda task: execute_coding_task(
+                task, self.node_id, self.grant, WorkspaceManager(self.home / "workspaces")))
         pause_watch = asyncio.create_task(self._pause_watch())
+        grant_watch = asyncio.create_task(self._grant_watch())
         server = uvicorn.Server(uvicorn.Config(build_app(self.card, executor), host="127.0.0.1",
                                                port=self.local_port, log_level="warning"))
         serve = asyncio.create_task(server.serve())
@@ -265,6 +303,7 @@ class NodeDaemon:
                 backoff = min(backoff * 2, 30)
         finally:
             pause_watch.cancel()
+            grant_watch.cancel()
             server.should_exit = True
             await serve
 

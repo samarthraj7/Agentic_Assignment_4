@@ -1,0 +1,116 @@
+from __future__ import annotations
+
+import json
+import os
+import stat
+import subprocess
+from pathlib import Path
+
+from cli.mesh import main
+from node.coding.agents import AgentRun, check_agents, run_agent
+from node.coding.runner import execute_coding_task
+from node.coding.workspace import WorkspaceManager
+from node.daemon import load_grant
+from shared.schemas import CodingTask
+
+
+def _bare(path: Path) -> Path:
+    subprocess.run(["git", "init", "--bare", str(path)], check=True, capture_output=True)
+    return path
+
+
+def _identity(monkeypatch):
+    monkeypatch.setenv("GIT_AUTHOR_NAME", "Mesh Test")
+    monkeypatch.setenv("GIT_AUTHOR_EMAIL", "mesh@example.invalid")
+    monkeypatch.setenv("GIT_COMMITTER_NAME", "Mesh Test")
+    monkeypatch.setenv("GIT_COMMITTER_EMAIL", "mesh@example.invalid")
+
+
+def _task(**updates) -> CodingTask:
+    data = {
+        "task_id": "task-0", "plan_id": "plan123", "repo": "owner/demo", "title": "set up project",
+        "instructions": "Create a tiny Python project and passing test.", "acceptance_command": ["python", "-m", "pytest", "-q"],
+        "agent": "codex", "task_index": 0, "total_tasks": 2, "base_branch": "main",
+        "run_branch": "mesh/plan123", "setup_task": True, "allowed_files": ["README.md", ".gitignore", "test_app.py"],
+    }
+    return CodingTask.model_validate({**data, **updates})
+
+
+def test_empty_repo_task_zero_then_run_branch_handoff(tmp_path, monkeypatch):
+    _identity(monkeypatch)
+    remote = _bare(tmp_path / "remote.git")
+    manager = WorkspaceManager(tmp_path / "workspaces", lambda _repo: remote)
+    home = tmp_path / "home"
+    grant = load_grant(home, "owner").model_copy(update={
+        "coding": True, "coding_agents": ["codex"], "allowed_repos": ["owner/demo"],
+    })
+
+    def setup_agent(_agent, workspace, _prompt, _timeout, _budget):
+        (workspace / "README.md").write_text("# Demo\n")
+        (workspace / ".gitignore").write_text("__pycache__/\n")
+        (workspace / "test_app.py").write_text("def test_ready():\n    assert True\n")
+        return AgentRun("codex", 0, "setup complete")
+
+    first = execute_coding_task(_task(), "node-a", grant, manager, setup_agent)
+    assert first.status == "completed" and first.test_passed and len(first.commit_sha) == 40
+    assert subprocess.run(["git", "--git-dir", str(remote), "rev-parse", "refs/heads/main"],
+                          capture_output=True, text=True, check=True).stdout.strip() == first.commit_sha
+
+    def feature_agent(_agent, workspace, _prompt, _timeout, _budget):
+        (workspace / "README.md").write_text("# Demo\n\nFeature complete.\n")
+        return AgentRun("codex", 0, "feature complete")
+
+    second_task = _task(task_id="task-1", title="add feature", task_index=1, setup_task=False,
+                        expected_sha=first.commit_sha, acceptance_command=["python", "-m", "pytest", "-q"])
+    second = execute_coding_task(second_task, "node-b", grant, manager, feature_agent)
+    assert second.status == "completed" and second.commit_sha != first.commit_sha
+    assert subprocess.run(["git", "--git-dir", str(remote), "rev-parse", "refs/heads/mesh/plan123"],
+                          capture_output=True, text=True, check=True).stdout.strip() == second.commit_sha
+
+
+def test_coding_task_refuses_repo_agent_and_sha_outside_owner_grant(tmp_path, monkeypatch):
+    _identity(monkeypatch)
+    manager = WorkspaceManager(tmp_path / "workspaces", lambda _repo: _bare(tmp_path / "unused.git"))
+    grant = load_grant(tmp_path / "home", "owner")
+    result = execute_coding_task(_task(), "node-a", grant, manager)
+    assert result.status == "rejected" and "disabled" in result.reason
+    grant = grant.model_copy(update={"coding": True, "coding_agents": ["codex"], "allowed_repos": ["owner/other"]})
+    result = execute_coding_task(_task(), "node-a", grant, manager)
+    assert result.status == "rejected" and "allowlist" in result.reason
+
+
+def _script(path: Path, body: str) -> None:
+    path.write_text("#!/bin/sh\nset -eu\n" + body)
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+
+
+def test_agent_detection_cli_connect_and_fake_codex_execution(tmp_path, monkeypatch, capsys):
+    bindir = tmp_path / "bin"
+    bindir.mkdir()
+    _script(bindir / "claude", 'case "$1" in --version) echo "2.1.fake";; auth) echo "{}";; *) echo "{}";; esac\n')
+    _script(bindir / "codex", 'if [ "$1" = "--version" ]; then echo "codex-cli 0.fake"; '
+            'elif [ "$1" = "login" ]; then echo "Logged in"; '
+            'else printf \'{"usage":{"input_tokens":3,"output_tokens":2}}\\n\'; echo done > changed.txt; fi\n')
+    _script(bindir / "gh", 'echo "github.com signed in"\n')
+    monkeypatch.setenv("PATH", f"{bindir}:{os.environ['PATH']}")
+    home = tmp_path / "mesh-home"
+    monkeypatch.setenv("MESH_HOME", str(home))
+    monkeypatch.setenv("NODE_NAME", "owner")
+    agents, github = check_agents()
+    assert all(agent.installed and agent.signed_in for agent in agents)
+    assert github[0]
+
+    main(["agent", "connect", "codex", "--repo", "owner/demo"])
+    grant = json.loads((home / "grant.json").read_text())
+    assert grant["coding"] and grant["coding_agents"] == ["codex"] and grant["allowed_repos"] == ["owner/demo"]
+    assert "connected codex" in capsys.readouterr().out
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    subprocess.run(["git", "init", str(repo)], check=True, capture_output=True)
+    run = run_agent("codex", repo, "edit the file", timeout_s=10)
+    assert run.exit_code == 0 and (repo / "changed.txt").read_text().strip() == "done"
+    assert run.input_tokens == 3 and run.output_tokens == 2
+
+    main(["agent", "disconnect", "codex"])
+    assert json.loads((home / "grant.json").read_text())["coding"] is False

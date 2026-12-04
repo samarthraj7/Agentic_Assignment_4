@@ -38,7 +38,9 @@ def detect_capabilities() -> NodeCapabilities:
     )
 
 
-def build_agent_card(node_name: str, rpc_url: str, caps: NodeCapabilities) -> AgentCard:
+def build_agent_card(node_name: str, rpc_url: str, caps: NodeCapabilities,
+                     coding_agents: list[str] | None = None) -> AgentCard:
+    agents = coding_agents or []
     return AgentCard(
         name=f"mesh-node:{node_name}",
         description=f"ExperimentMesh compute node owned by {node_name}. Runs sandboxed ML jobs.",
@@ -48,12 +50,15 @@ def build_agent_card(node_name: str, rpc_url: str, caps: NodeCapabilities) -> Ag
             streaming=True,
             extensions=[AgentExtension(
                 uri=CAPS_EXTENSION_URI, description="Hardware capabilities of this node",
-                params=ParseDict(caps.model_dump(), struct_pb2.Struct()))],
+                params=ParseDict({**caps.model_dump(), "coding_agents": agents}, struct_pb2.Struct()))],
         ),
         default_input_modes=["application/json"],
         default_output_modes=["application/json"],
         skills=[AgentSkill(
             id="run_experiment", name="Run experiment",
             description="Run a JobManifest in a sandbox and stream METRIC events; returns a RunResult.",
-            tags=["ml", caps.accelerator, caps.platform])],
+            tags=["ml", caps.accelerator, caps.platform]),
+            *([AgentSkill(id="run_coding_task", name="Run coding task",
+                         description="Run an owner-approved coding agent task and return a committed result.",
+                         tags=["coding", *agents])] if agents else [])],
     )
