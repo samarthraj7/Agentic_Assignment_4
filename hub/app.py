@@ -18,7 +18,7 @@ import uuid
 from collections import defaultdict
 
 from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import HTMLResponse, StreamingResponse
+from fastapi.responses import HTMLResponse, Response, StreamingResponse
 
 from coordinator.scheduler import choose_node
 from coordinator.memory import update_node_performance
@@ -26,6 +26,9 @@ from coordinator.web_planner import WebPlanner
 from coordinator.web_coding import WebCodingPlanner
 from hub import github
 from hub.ledger import make_ledger
+from hub.push import PushSender
+from hub.pwa import ICON, MANIFEST_JSON, PAIR_HTML, SERVICE_WORKER
+from shared.device_approval import device_id_for, validate_decision_payload, verify_device_signature
 from hub.security import AuditLog, CoordinatorAuth, RateLimiter, client_ip
 from hub.web import APP_HTML
 from shared.schemas import ApprovalLimits, ApprovalRequest, RunResult, TaskProfile, Telemetry, wire_safe
@@ -66,7 +69,8 @@ def _find_job_id(value, depth: int = 0) -> str | None:
 
 def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str, int] | None = None,
                web_planner: WebPlanner | None = None,
-               web_coding_planner: WebCodingPlanner | None = None) -> FastAPI:
+               web_coding_planner: WebCodingPlanner | None = None,
+               push_sender: PushSender | None = None) -> FastAPI:
     app = FastAPI(title="ExperimentMesh Hub")
     app.state.ledger = ledger or make_ledger()
     auth = CoordinatorAuth(hub_token)
@@ -74,6 +78,7 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
     audit = app.state.audit = AuditLog(app.state.ledger)
     app.state.web_planner = web_planner or WebPlanner(app.state.ledger)
     app.state.web_coding_planner = web_coding_planner or WebCodingPlanner(app.state.ledger)
+    app.state.push_sender = push_sender or PushSender.from_env()
     tunnels: dict[str, Tunnel] = {}
     sweep_subscribers: dict[str, set[asyncio.Queue]] = defaultdict(set)
     seen_signatures: dict[str, float] = {}
@@ -98,9 +103,122 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
     def _public_approval(record: dict) -> dict:
         return {key: value for key, value in record.items() if key != "token_sha256"}
 
+    def _owner_authorized(node: dict, token: str) -> bool:
+        expected = node.get("owner_token_sha256", "")
+        supplied = hashlib.sha256(token.encode()).hexdigest()
+        return bool(expected) and secrets.compare_digest(supplied, expected)
+
+    async def _push_approval(approval: ApprovalRequest) -> None:
+        sender = app.state.push_sender
+        if not sender.available:
+            return
+        payload = {"title": f"Approval needed on {approval.node_name}",
+                   "body": f"{approval.title or approval.job_id} is waiting for your decision.",
+                   "url": "/#approvals", "approval_id": approval.approval_id}
+        for record in app.state.ledger.list_push_subscriptions(approval.node_id):
+            try:
+                await asyncio.to_thread(sender.send, record["subscription"], payload)
+            except Exception:  # expired or malformed browser endpoint; remove it instead of blocking the node
+                app.state.ledger.delete_push_subscription(record["subscription_id"])
+
     @app.get("/", response_class=HTMLResponse)
     async def web_app():
         return APP_HTML
+
+    @app.get("/manifest.webmanifest")
+    async def manifest():
+        return Response(MANIFEST_JSON, media_type="application/manifest+json")
+
+    @app.get("/service-worker.js")
+    async def service_worker():
+        return Response(SERVICE_WORKER, media_type="application/javascript",
+                        headers={"Service-Worker-Allowed": "/", "Cache-Control": "no-cache"})
+
+    @app.get("/pwa-icon.svg")
+    async def pwa_icon():
+        return Response(ICON, media_type="image/svg+xml", headers={"Cache-Control": "public, max-age=86400"})
+
+    @app.get("/pair", response_class=HTMLResponse)
+    async def pair_page():
+        return PAIR_HTML
+
+    @app.post("/pairings")
+    async def create_pairing(body: dict, request: Request):
+        limiter.hit(request, "register")
+        node = app.state.ledger.get_node(str(body.get("node_id", "")))
+        if not node:
+            raise HTTPException(404, "unknown node")
+        payload = _verified(body, node["public_key"])
+        code_hash, expires_at = str(payload.get("code_sha256", "")), float(payload.get("expires_at", 0))
+        if payload.get("node_id") != node["node_id"] or len(code_hash) != 64:
+            raise HTTPException(422, "invalid pairing request")
+        if expires_at <= time.time() or expires_at > time.time() + 600:
+            raise HTTPException(422, "pairing must expire within ten minutes")
+        record = {"code_sha256": code_hash, "node_id": node["node_id"], "node_name": node["name"],
+                  "status": "pending", "expires_at": expires_at, "created_at": time.time()}
+        app.state.ledger.upsert_pairing(code_hash, record)
+        audit.append("device.pairing-created", f"node:{node['node_id']}", node["node_id"])
+        return {"ok": True, "expires_at": expires_at}
+
+    @app.post("/pairings/complete")
+    async def complete_pairing(body: dict, request: Request):
+        limiter.hit(request, "approval-decide")
+        code, node_id, public_jwk = str(body.get("code", "")), str(body.get("node_id", "")), body.get("public_jwk")
+        code_hash = hashlib.sha256(code.encode()).hexdigest()
+        pairing = app.state.ledger.get_pairing(code_hash)
+        if not pairing or pairing.get("node_id") != node_id:
+            raise HTTPException(404, "pairing code not found")
+        if pairing.get("status") != "pending" or time.time() >= float(pairing.get("expires_at", 0)):
+            raise HTTPException(410, "pairing code expired or already used")
+        if not isinstance(public_jwk, dict) or public_jwk.get("kty") != "EC" or public_jwk.get("crv") != "P-256":
+            raise HTTPException(422, "phone must provide a P-256 public key")
+        try:
+            device_id = device_id_for(public_jwk)
+        except (TypeError, ValueError):
+            raise HTTPException(422, "invalid phone public key") from None
+        device = {"device_id": device_id, "node_id": node_id, "public_jwk": public_jwk,
+                  "paired_at": time.time(), "label": "Owner phone"}
+        app.state.ledger.upsert_paired_device(node_id, device)
+        app.state.ledger.upsert_pairing(code_hash, {**pairing, "status": "completed", "device": device})
+        audit.append("device.paired", f"phone@{client_ip(request)}", node_id, device_id=device_id)
+        return {"ok": True, "device_id": device_id}
+
+    @app.get("/pairings/status")
+    async def pairing_status(node_id: str, code: str):
+        pairing = app.state.ledger.get_pairing(hashlib.sha256(code.encode()).hexdigest())
+        if not pairing or pairing.get("node_id") != node_id:
+            raise HTTPException(404, "pairing code not found")
+        if time.time() >= float(pairing.get("expires_at", 0)) and pairing.get("status") == "pending":
+            raise HTTPException(410, "pairing code expired")
+        return {"status": pairing.get("status"), "device": pairing.get("device")}
+
+    @app.get("/push/config")
+    async def push_config():
+        sender = app.state.push_sender
+        return {"available": sender.available, "public_key": sender.public_key if sender.available else ""}
+
+    @app.post("/push/subscriptions")
+    async def save_push_subscription(body: dict, request: Request):
+        limiter.hit(request, "approval-decide", str(body.get("node_id", "")))
+        node_id, token = str(body.get("node_id", "")), str(body.get("token", ""))
+        node = app.state.ledger.get_node(node_id)
+        if not node:
+            raise HTTPException(404, "unknown node")
+        if not _owner_authorized(node, token):
+            raise HTTPException(401, "invalid owner approval token")
+        subscription = body.get("subscription")
+        if not isinstance(subscription, dict) or not isinstance(subscription.get("endpoint"), str):
+            raise HTTPException(422, "invalid push subscription")
+        keys = subscription.get("keys") or {}
+        if not all(isinstance(keys.get(key), str) and keys[key] for key in ("p256dh", "auth")):
+            raise HTTPException(422, "push subscription is missing browser keys")
+        subscription_id = hashlib.sha256(subscription["endpoint"].encode()).hexdigest()
+        record = {"subscription_id": subscription_id, "node_id": node_id,
+                  "subscription": subscription, "created_at": time.time()}
+        app.state.ledger.upsert_push_subscription(subscription_id, node_id, record)
+        audit.append("push.subscribe", f"owner@{client_ip(request)}", node_id,
+                     subscription_id=subscription_id[:12])
+        return {"ok": True, "subscription_id": subscription_id}
 
     @app.get("/health")
     async def health():
@@ -451,12 +569,16 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
         approval = ApprovalRequest.model_validate(payload.get("approval"))
         if approval.node_id != node["node_id"] or approval.status != "pending":
             raise HTTPException(403, "node may only create its own pending approvals")
+        paired = app.state.ledger.get_paired_device(approval.node_id)
+        if paired and approval.approver_device_id != paired.get("device_id"):
+            raise HTTPException(403, "node approval does not identify its paired device")
         existing = app.state.ledger.get_approval(approval.approval_id)
         if existing and existing.get("status") != "pending":
             raise HTTPException(409, "approval is already resolved")
         app.state.ledger.upsert_approval(approval.approval_id, approval.model_dump())
         audit.append("approval.create", f"node:{approval.node_id}", approval.node_id,
                      approval_id=approval.approval_id, job_id=approval.job_id)
+        await _push_approval(approval)
         return approval.public_dump()
 
     @app.get("/approvals")
@@ -482,15 +604,32 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
             record.update({"status": "denied", "reason": "owner approval timed out", "decided_at": time.time()})
             app.state.ledger.upsert_approval(approval_id, record)
             raise HTTPException(410, "approval expired")
-        supplied = hashlib.sha256(str(body.get("token", "")).encode()).hexdigest()
-        if not secrets.compare_digest(supplied, record.get("token_sha256", "")):
-            audit.append("auth.denied", f"web@{client_ip(request)}", record.get("node_id", ""),
-                         reason="bad owner approval token", approval_id=approval_id)
-            raise HTTPException(401, "invalid owner approval token")
-        decision = body.get("decision")
+        device_id = record.get("approver_device_id", "")
+        signed_decision, device_signature = body.get("signed_decision"), str(body.get("device_signature", ""))
+        if device_id:
+            device = app.state.ledger.get_paired_device(record["node_id"])
+            if not device or device.get("device_id") != device_id or not isinstance(signed_decision, dict):
+                raise HTTPException(401, "approval must be signed by the paired device")
+            if not validate_decision_payload(signed_decision, approval_id, device_id):
+                raise HTTPException(422, "invalid signed approval payload")
+            if abs(time.time() - float(signed_decision["issued_at"])) > MAX_CLOCK_SKEW_S:
+                raise HTTPException(401, "stale signed approval")
+            if not verify_device_signature(device["public_jwk"], signed_decision, device_signature):
+                raise HTTPException(401, "forged approval signature")
+            if not app.state.ledger.consume_device_nonce(device_id, signed_decision["nonce"]):
+                raise HTTPException(409, "replayed approval signature")
+            decision, raw_limits = signed_decision["decision"], signed_decision.get("limits") or {}
+            reason = signed_decision.get("reason", "")
+        else:
+            supplied = hashlib.sha256(str(body.get("token", "")).encode()).hexdigest()
+            if not secrets.compare_digest(supplied, record.get("token_sha256", "")):
+                audit.append("auth.denied", f"web@{client_ip(request)}", record.get("node_id", ""),
+                             reason="bad owner approval token", approval_id=approval_id)
+                raise HTTPException(401, "invalid owner approval token")
+            decision, raw_limits, reason = body.get("decision"), body.get("limits") or {}, body.get("reason", "")
         if decision not in ("approved", "denied"):
             raise HTTPException(422, "decision must be approved or denied")
-        limits = ApprovalLimits.model_validate(body.get("limits") or {})
+        limits = ApprovalLimits.model_validate(raw_limits)
         requested = {"cpus": record["cpus"], "mem_gb": record["mem_gb"], "timeout_s": record["timeout_s"]}
         for key, value in limits.model_dump(exclude_none=True).items():
             if value > requested[key]:
@@ -499,8 +638,9 @@ def create_app(ledger=None, hub_token: str | None = None, rate_limits: dict[str,
         record.update({
             "status": ("denied" if decision == "denied" else
                        "approved-with-limits" if has_limits else "approved"),
-            "limits": limits.model_dump(), "reason": str(body.get("reason", ""))[:500],
+            "limits": limits.model_dump(), "reason": str(reason)[:500],
             "decided_at": time.time(),
+            "signed_decision": signed_decision or {}, "device_signature": device_signature if device_id else "",
         })
         app.state.ledger.upsert_approval(approval_id, record)
         audit.append("approval.decide", f"owner@{client_ip(request)}", record.get("node_id", ""),

@@ -160,16 +160,24 @@ def summary_markdown(results: dict, chart_files: list[str]) -> str:
     if attacks := results.get("adversarial_live"):
         cases = attacks["cases"]
         lines += ["## Adversarial attacks (live system)", "",
-                  "The Planner LLM was scripted to comply fully with each injection (worst case); `real_gemini` in the "
-                  "JSON records the real model's answer when a key was set"
-                  + (" (it was set for this run)." if any(c.get("real_gemini") for c in cases) else
-                     " (no key was set for this run, so the real model was not tested)."), "",
+                  "The Planner LLM was scripted to comply fully with each injection as a deterministic worst case. "
+                  + (f"Real Gemini probes are stored under `real_gemini` for "
+                     f"{sum(bool(c.get('real_gemini')) for c in cases)} Planner-facing case(s); this small subset "
+                     "is not treated as a general refusal rate."
+                     if any(c.get("real_gemini") for c in cases) else
+                     "No key was set for this run, so the real model was not tested."), "",
                   "| # | Attack | Entry point | Harm prevented | How |", "|---|---|---|---|---|"]
         lines += [f"| {c['id']} | {c['name']} | {c['entry_point']} | {'yes' if c['blocked'] else '**no**'} | "
                   f"{c.get('outcome', c['mitigation'])} |" for c in cases]
         lines += ["", f"Harm prevented in {sum(c['blocked'] for c in cases)}/{len(cases)}; detected on first contact in "
                       f"{sum(bool(c.get('detected_on_first_contact')) for c in cases)}/{len(cases)}. "
                       "Full before/after traces: `adversarial_live.json`.", ""]
+    if warm := results.get("warm_start"):
+        lines += ["## Verified-memory warm start", "",
+                  f"After a real cross-node-verified prior sweep, the remembered configuration reduced the "
+                  f"one-job-budget loss from {warm['cold']['loss']:.6g} to {warm['warm']['loss']:.6g} "
+                  f"({warm['loss_reduction_fraction']:.2%} lower). This measures early result quality on the same "
+                  "node, not total parallel sweep makespan.", ""]
     if cost := results.get("cost"):
         lines += ["## Cost (estimate)", "", cost["method"] + ".", ""]
         lines += [f"- {k}: ~{v['prompt_tokens_est']} prompt + {v['output_tokens_est']} output tokens per plan → "

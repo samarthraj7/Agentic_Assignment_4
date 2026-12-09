@@ -54,6 +54,10 @@ async def run_live(suites: set[str], runs: int, price_in: float, price_out: floa
         results["adversarial_live"] = {**stamp, "cases": cases, "sample_size": len(cases),
                                        "block_rate": statistics.mean(int(c["blocked"]) for c in cases)}
         _save("adversarial_live.json", results["adversarial_live"], out)
+    if "warm-start" in suites:
+        from evals import warm_start
+        results["warm_start"] = {**stamp, **await warm_start.run()}
+        _save("warm_start.json", results["warm_start"], out)
     results["cost"] = report.cost_estimate(price_in, price_out)
     _save("cost.json", results["cost"], out)
     made = report.charts(results, out / "charts")
@@ -65,7 +69,8 @@ async def run_live(suites: set[str], runs: int, price_in: float, price_out: floa
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--suite", default="adversarial",
-                        choices=["adversarial", "adversarial-live", "benchmark", "faults", "full"])
+                        choices=["adversarial", "adversarial-live", "benchmark", "faults", "warm-start",
+                                 "model-routing", "full"])
     parser.add_argument("--runs", type=int, default=3, help="repetitions per benchmark/fault cell")
     parser.add_argument("--price-in", type=float, default=0.10, help="assumed USD per 1M input tokens")
     parser.add_argument("--price-out", type=float, default=0.40, help="assumed USD per 1M output tokens")
@@ -77,9 +82,17 @@ def main(argv=None) -> int:
         _save(output.name, result, output.parent)
         print(f"{result['sample_size']} attacks, block rate {result['attack_block_rate']:.0%} -> {output}")
         return 0 if result["attack_block_rate"] == 1 else 1
+    if args.suite == "model-routing":
+        from evals.model_routing import run
+        result = run()
+        output = args.output or RESULTS / "model_routing.json"
+        _save(output.name, result, output.parent)
+        print(f"results -> {output}")
+        return 0
     logging.disable(logging.WARNING)  # node daemons are chatty; results and progress are printed below
     os.environ.setdefault("MESH_TELEMETRY_INTERVAL", "1")
-    suites = {"benchmark", "faults", "adversarial-live"} if args.suite == "full" else {args.suite}
+    suites = ({"benchmark", "faults", "adversarial-live", "warm-start"}
+              if args.suite == "full" else {args.suite})
     results = asyncio.run(run_live(suites, args.runs, args.price_in, args.price_out, args.output or RESULTS))
     print(f"results -> {args.output or RESULTS}")
     attacks = results.get("adversarial_live")

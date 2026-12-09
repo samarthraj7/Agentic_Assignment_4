@@ -25,6 +25,7 @@ def test_dashboard_has_guided_demo_flow_and_readiness_state():
         "plan-actions",
         "My computers",
         "Save limits",
+        "Enable phone alerts",
         "Reports",
     )
     assert all(text in APP_HTML for text in expected)
@@ -39,6 +40,7 @@ def test_dashboard_keeps_required_live_controls():
     assert required_ids <= html_ids
     assert "new EventSource" in APP_HTML
     assert "sessionStorage.setItem('mesh-token'" in APP_HTML
+    assert "serviceWorker.register('/service-worker.js')" in APP_HTML
 
 
 def test_dashboard_is_responsive_and_accessible():

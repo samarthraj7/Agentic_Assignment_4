@@ -19,6 +19,8 @@ dependencies = [
     "google-genai==3.6.1",
     "PyYAML==6.0.4",
     "mcp==2.3.0",
+    "pywebpush==2.0.3",
+    "qrcode==8.2",
     "pytest==9.2.0",  # coding mode runs Python projects' tests
 ]
 

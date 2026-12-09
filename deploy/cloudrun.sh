@@ -15,6 +15,7 @@ REPOSITORY="${REPOSITORY:-experimentmesh}"
 SERVICE_ACCOUNT="${SERVICE_ACCOUNT:-experimentmesh-hub}"
 TOKEN_SECRET="${TOKEN_SECRET:-experimentmesh-hub-token}"
 GEMINI_SECRET="${GEMINI_SECRET:-experimentmesh-gemini-key}"
+VAPID_SECRET="${VAPID_SECRET:-experimentmesh-vapid-private-key}"
 MODE="${1:-deploy}"
 
 fail() { echo "error: $*" >&2; exit 2; }
@@ -91,6 +92,7 @@ fi
 gcloud secrets add-iam-policy-binding "$TOKEN_SECRET" --project "$PROJECT_ID" --member="$HUB_MEMBER" \
   --role=roles/secretmanager.secretAccessor >/dev/null
 SECRETS="MESH_HUB_TOKEN=$TOKEN_SECRET:latest"
+ENV_VARS="MESH_LEDGER=firestore,MESH_GRAPH_CHECKPOINTER=firestore"
 
 if [[ -n "${GEMINI_API_KEY:-}" ]]; then
   if ! gcloud secrets describe "$GEMINI_SECRET" --project "$PROJECT_ID" >/dev/null 2>&1; then
@@ -104,11 +106,26 @@ if [[ -n "${GEMINI_API_KEY:-}" ]]; then
   SECRETS="$SECRETS,GEMINI_API_KEY=$GEMINI_SECRET:latest"
 fi
 
+if [[ -n "${MESH_VAPID_PRIVATE_KEY:-}" || -n "${MESH_VAPID_PUBLIC_KEY:-}" ]]; then
+  [[ -n "${MESH_VAPID_PRIVATE_KEY:-}" && -n "${MESH_VAPID_PUBLIC_KEY:-}" ]] || \
+    fail "set both MESH_VAPID_PRIVATE_KEY and MESH_VAPID_PUBLIC_KEY, or neither"
+  if ! gcloud secrets describe "$VAPID_SECRET" --project "$PROJECT_ID" >/dev/null 2>&1; then
+    printf '%s' "$MESH_VAPID_PRIVATE_KEY" | gcloud secrets create "$VAPID_SECRET" --project "$PROJECT_ID" \
+      --replication-policy=automatic --data-file=-
+  else
+    printf '%s' "$MESH_VAPID_PRIVATE_KEY" | gcloud secrets versions add "$VAPID_SECRET" --project "$PROJECT_ID" --data-file=-
+  fi
+  gcloud secrets add-iam-policy-binding "$VAPID_SECRET" --project "$PROJECT_ID" --member="$HUB_MEMBER" \
+    --role=roles/secretmanager.secretAccessor >/dev/null
+  SECRETS="$SECRETS,MESH_VAPID_PRIVATE_KEY=$VAPID_SECRET:latest"
+  ENV_VARS="$ENV_VARS,MESH_VAPID_PUBLIC_KEY=$MESH_VAPID_PUBLIC_KEY"
+fi
+
 gcloud builds submit --project "$PROJECT_ID" --config deploy/cloudbuild.yaml \
   --substitutions="_IMAGE=$IMAGE" .
 gcloud run deploy "$SERVICE" --project "$PROJECT_ID" --region "$REGION" --image "$IMAGE" \
   --service-account="$SERVICE_ACCOUNT@$PROJECT_ID.iam.gserviceaccount.com" \
-  --set-env-vars=MESH_LEDGER=firestore,MESH_GRAPH_CHECKPOINTER=firestore \
+  --set-env-vars="$ENV_VARS" \
   --set-secrets="$SECRETS" --allow-unauthenticated --max-instances=1 --min-instances=0 \
   --concurrency=80 --cpu=1 --memory=1Gi --timeout=3600
 

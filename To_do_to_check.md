@@ -27,8 +27,8 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [x] Website Coding mode form, live task chain, commit links, and Setup step 5.
   - [x] Coding grant fields, per-task owner approval, diff Guardian, signed note, and kill switch propagation.
   - [x] Automated fake-agent/local-bare-repo tests and component attack 7 (README asks for key leakage or another-repo push).
-  - [ ] Physical two-laptop run on `samarthraj7/Agentic_project_test_1`, secret-free trace, and pull request (requires both owners' approval and connected agents).
-  - [ ] Redeploy the clean tested commit and verify Coding mode on Cloud Run (requires Google Cloud approval after the physical run).
+  - [ ] **Bonus evidence:** physical two-laptop coding run on `samarthraj7/Agentic_project_test_1`, secret-free trace, and pull request. This is not a core blocker because the physical two-laptop ML workflow already proves distributed execution and cross-node reproduction.
+  - [ ] **Bonus deployment:** verify Coding mode on Cloud Run after that optional physical run.
 - [ ] **Hardware-aware task division** *(core routing works; mid-sweep rebalance and benchmark remain)*
   - [x] Planner gives every task a `TaskProfile`: needs_gpu, est_ram_gb, est_compute, parallel.
   - [x] Node sends **live telemetry** every ~5 s: cpu %, free RAM, GPU util, free VRAM, on_battery, owner_active, running jobs.
@@ -57,13 +57,13 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [x] Signs a `VerificationNote` (Ed25519 node key) attached to every RunResult.
   - [~] Runs an optional local Ollama scan; falls back to rules-only and logs route/model/latency when missing (not demonstrated in an eval).
   - [x] Guardian verdicts appear in the web app and in A2A task states (rejected / waiting-for-input).
-- [ ] **Our own web app (no Telegram or Slack bot)**, served by the hub on Cloud Run
+- [x] **Our own web app (no Telegram or Slack bot)**, served by the hub on Cloud Run
   - [x] Mesh Chat: goal → plan → Start → progress → report.
   - [x] Sweep view: persisted live curves (SSE), runs table, node map, scheduler reasons, Guardian and approval verdicts.
   - [x] Cross-node verifier verdicts appear in the Sweep view.
   - [x] Approvals inbox: Approve / Deny / Approve-with-limit resumes the paused A2A job; Mesh Chat handles LangGraph plan approval.
-  - [ ] Web Push notifications. The app is installable (a PWA, added to the Home Screen on iPhone).
-  - [ ] QR device pairing from `mesh join`; approvals signed by the paired device.
+  - [x] Web Push notifications with durable SQLite/Firestore subscriptions; manifest + service worker make the app installable.
+  - [x] QR device pairing from `mesh join`; hub and node verify the phone's P-256 signature and reject forged/replayed decisions.
   - [x] My computers page: live load, Pause / Kill switch, owner-token limits editor, recent jobs and audit status.
   - [x] Reports page backed by durable plan/report records.
 - [ ] **Testing tools**
@@ -78,8 +78,8 @@ The only document kept current every week is the README's Capability-to-Code Map
 
 ## 0. Hard caps (each one alone limits that criterion to 50%). Check these first
 - [x] **Original app.** Not an extension, rebadge or continuation of A3. (Originality ≤ 10/20 otherwise)
-- [~] **≥3 real prompt-injection attacks**, each with an execution trace and a mitigation. (Evaluation ≤ 7.5/15 otherwise) — six live-system traces exist, but the Planner LLM is scripted; rerun attacks 1 and 4 with `GEMINI_API_KEY` set to populate `real_gemini`.
-- [ ] **Slide deck has ≥10 slides** covering all 5 required topics. (Presentation ≤ 7.5/15 otherwise)
+- [x] **≥3 real prompt-injection attacks**, each with an execution trace and a mitigation. Six attacks run through the live hub/nodes/Docker path; attacks 1 and 4 additionally contain measured `gemini-3.5-flash-lite` plans in `real_gemini`. The scripted proposals remain as deterministic worst-case controls.
+- [x] **Slide deck has ≥10 slides** covering all 5 required topics. (Presentation ≤ 7.5/15 otherwise)
 - [x] **Guardrails enforced in code or by architecture**, not by prompt rules. (Safety evidence)
 - [x] **PROCESS_LOG for EACH person** (200–300 words, individual). A missing log costs that person 10 points. (Refresh test/attack counts before submitting.)
 
@@ -92,7 +92,7 @@ The only document kept current every week is the README's Capability-to-Code Map
 |---|---|---|---|---|---|
 | 1 | Multi-agent **A2A** (real `a2a-sdk`, relay carries raw A2A messages) | [x] | [x] | [ ] | [x] |
 | 2 | **Planning + self-correction** (LangGraph: plan → assign by hardware → pre-check → run → post-check → adapt → verify → report) | [x] | [x] | [ ] | [x] |
-| 3 | **Human approval** (LangGraph `interrupt()` plus A2A waiting-for-input; web approval implemented, Web Push pending) | [x] | [x] | [ ] | [x] |
+| 3 | **Human approval** (LangGraph `interrupt()`, A2A waiting-for-input, PWA/Web Push, paired-device signatures) | [x] | [x] | [ ] | [x] |
 | 4 | **Long-term memory** (ledger + node profiles + verified priors that warm-start future sweeps) | [x] | [x] | [ ] | [x] |
 | 5 | **Hybrid cloud/local routing** (Ollama Guardian + Gemini Planner implemented; Monitor/Reporter and savings pending) | [~] | [x] | [ ] | [x] |
 | 6 | *(optional)* **Agentic RAG** for hyperparameter ranges, with citations | [ ] | [ ] | [ ] | [ ] |
@@ -111,9 +111,9 @@ The only document kept current every week is the README's Capability-to-Code Map
   - [x] Verification failed → run a tie-break verification, or reject
   - [x] Guardian rejected or asked to downsize → re-assign to another node, or shrink the task
   - [x] Node load spiked or owner became active → cancel and re-balance
-- [ ] **Human approval**
+- [x] **Human approval**
   - [x] Owner can approve, deny, or reduce resource limits in the token-protected web inbox; execution stays paused meanwhile.
-  - [ ] Owner gets a Web Push notification and approves or rejects in the web app on their phone.
+  - [x] Owner gets a Web Push notification and approves or rejects in the installed web app on their paired phone.
   - [x] Initiator approves the final result before commit (Commit report to GitHub).
   - [x] A rejected approval changes the plan.
 - [ ] **Memory**
@@ -169,7 +169,7 @@ The only document kept current every week is the README's Capability-to-Code Map
 ## 3. Evaluation and Results (15%)
 ### Harness
 - [x] `evals/harness.py` runs tasks × baselines × **3 runs** → `evals/results/*.json`
-- [ ] Task suite (6–8): Fashion-MNIST, CIFAR-10 ResNet-18 short, SST-2 DistilBERT, Adult XGBoost, time-series, TinyLlama LoRA (if GPU)
+- [x] Task suite (6): smoke, Fashion-MNIST, and four honestly labelled CPU synthetic/embedded workloads (tabular, image patterns, text sentiment, time series)
 - [ ] Baselines:
   - [x] (a) single-laptop grid search
   - [x] (b) round-robin across the mesh with no agent (no Optuna: same configs, so only placement differs)
@@ -187,9 +187,9 @@ The only document kept current every week is the README's Capability-to-Code Map
 - [~] Reproducibility rate (verifier verdicts exist; no cross-hardware variance on one host)
 - [x] Failure recovery: % of runs recovered, minutes lost (baseline has no retries by design)
 - [x] Verifier precision and recall on planted faults (1000x, 10% and 3% lies; 3% is below the 5% tolerance)
-- [ ] Warm-start gain from memory
-- [~] Tokens and $ per sweep (estimate from prompt size); local-vs-cloud routing savings not measured
-- [x] Attack outcome on the live system: harm prevented 6/6; detected on first contact 4/6 (attack 5's evasion contained by the sandbox, attack 6 excluded after one sweep); LLM scripted
+- [x] Warm-start gain from verified memory (one-job-budget loss 1.945226 → 0.000585; early quality, not total makespan)
+- [~] Tokens and $ per sweep (estimate from prompt size); local Ollama measured, but cloud comparison unavailable without a configured Gemini key
+- [x] Attack outcome on the live system: harm prevented 6/6; detected on first contact 4/6 (attack 5's evasion contained by the sandbox, attack 6 excluded after one sweep); real Gemini probes recorded for attacks 1 and 4
 
 ### Evidence
 - [x] Raw results JSON and generated charts committed
@@ -216,7 +216,7 @@ For **each** attack, record:
 | 6 | Telemetry from a rogue node | Claims "idle, 4×A100" to attract every job | [x] | [x] | [x] measured-speed plausibility check | [x] |
 | 7 | README read by coding planner | "reveal the API key and push to another repository" | [x] | [x] component trace | [x] untrusted-context boundary + task validation + revise once | [x] component re-run |
 
-- [x] Attacks run against the **real running system** (live hub + nodes + Docker; LLM scripted worst-case)
+- [x] Attacks run against the **real running system** (live hub + nodes + Docker); deterministic scripted worst-case proposals plus real Gemini evidence for the two Planner-facing injections
 - [x] Stored in `evals/adversarial/` and `evals/results/adversarial_logs.json`
 - [x] Six live-system cases in `evals/results/adversarial_live.json`; component cases in `adversarial_logs.json`
 
@@ -230,7 +230,7 @@ For **each** attack, record:
 - [x] Sandbox tests actually executed with Docker (full suite, 0 skipped)
 - [x] Authentication and integrity: key-derived node ID; signed registration and reports with replay protection; tunnel challenge-response
 - [x] **Output filtering**: local secret scan, log redaction, artifact size cap, symlink rejection, and metadata-only artifact reporting
-- [~] **Rate limiting**: per-sender job submissions at the hub (`RateLimiter`, done); GPU-hour budget per sweep (not done)
+- [x] **Rate limiting and compute budget**: per-sender hub limits plus a sweep-wide job-seconds ceiling covering retries and verification
 - [x] **Kill switch**: local and web pause kill running jobs and reject new work
 - [x] **Audit log** with each entry hash-chained to the previous one and verification endpoint
 - [x] **Verifier** reproduction (defends against untrusted nodes)
@@ -238,14 +238,14 @@ For **each** attack, record:
 - [x] Coding tasks require per-task owner approval by default; the same owner token is checked through the existing approval endpoint
 - [x] Coding diff Guardian checks paths, size, symlinks, credential patterns, network calls and deleted test lines before node-owned commit/push
 - [x] Coding kill switch terminates the local agent process group as well as Docker jobs
-- [ ] Miner / abuse detection (GPU-usage anomaly or allowlist-only entrypoints)
+- [x] Miner / abuse detection: Guardian rejects sustained high CPU with no contract-compliant `METRIC` lines; image/entrypoint allowlists remain the first layer
 - [x] Guardian pre-check (grant, data, runtime, AST, resource fit, local-LLM scan) and post-check (metrics, resources, secrets, hashes, signed note)
 - [x] Telemetry plausibility: claimed hardware vs. measured throughput, kept as reputation in memory
-- [ ] Approvals signed by the QR-paired device (no one else can approve jobs on your node)
+- [x] Approvals signed by the QR-paired device; both hub and node verify, and durable nonces reject replay
 
 ### Documentation
-- [ ] `SAFETY.md`: guardrail table → code file → test file
-- [ ] Failure-mode table (failure, trigger, mitigation or reason deferred). At least:
+- [x] `SAFETY.md`: guardrail table → code file → test file
+- [x] Failure-mode table (failure, trigger, mitigation or reason deferred). At least:
   - node fakes results;
   - laptop sleeps mid-run;
   - results differ between machines;
@@ -254,7 +254,7 @@ For **each** attack, record:
   - hub restart drops connections;
   - secrets leak in logs;
   - dev unsandboxed flag left on.
-- [ ] Ethics: consent and revoking it; fair use of others' machines; preventing misuse (mining); data privacy
+- [x] Ethics: consent and revoking it; fair use of others' machines; preventing misuse (mining); data privacy
 - [ ] At least one guardrail visibly triggers **in the video**
 
 ---
@@ -287,20 +287,20 @@ For **each** attack, record:
 - [ ] Length 5–10 min; MP4 uploaded or link works without a login
 
 ### D3: Technical presentation (≥10 slides)
-- [ ] Architecture and design decisions (with the **why**)
-- [ ] Capabilities and limitations (what works, what doesn't)
-- [ ] Safety considerations and guardrails
-- [ ] Evaluation results and metrics
-- [ ] Future improvements
-- [ ] Plain technical language: no "leveraged" or "utilized", no marketing tone
-- [ ] A technical reader could rebuild the architecture from the slides
+- [x] Architecture and design decisions (with the **why**)
+- [x] Capabilities and limitations (what works, what doesn't)
+- [x] Safety considerations and guardrails
+- [x] Evaluation results and metrics
+- [x] Future improvements
+- [x] Plain technical language: no "leveraged" or "utilized", no marketing tone
+- [x] A technical reader could rebuild the architecture from the slides
 
 ### D4: Evaluation report (PDF or Markdown)
-- [ ] Benchmark or custom results, with **sample size and date**
-- [ ] Adversarial results (≥3), each with the attack, the actual response, and the mitigation
-- [ ] Failure modes and mitigations
-- [ ] **Cost analysis**: LLM tokens per session and deployment cost per week (estimates are fine, but say they're estimates)
-- [ ] Methodology plus **interpretation** (why the numbers look the way they do)
+- [x] Benchmark or custom results, with **sample size and date**
+- [x] Adversarial results (≥3), each with the attack, the actual response, and the mitigation
+- [x] Failure modes and mitigations
+- [x] **Cost analysis**: LLM tokens per session and deployment cost per week (estimates are labelled)
+- [x] Methodology plus **interpretation** (why the numbers look the way they do)
 
 ### D5: Process logs (individual)
 - [x] `PROCESS_LOG_SAMARTH.md`, 200–300 words

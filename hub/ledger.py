@@ -20,6 +20,10 @@ class SqliteLedger:
             self._db.execute("CREATE TABLE IF NOT EXISTS nodes (node_id TEXT PRIMARY KEY, data TEXT, updated REAL)")
             self._db.execute("CREATE TABLE IF NOT EXISTS runs (job_id TEXT, node_id TEXT, data TEXT, created REAL)")
             self._db.execute("CREATE TABLE IF NOT EXISTS approvals (approval_id TEXT PRIMARY KEY, data TEXT, updated REAL)")
+            self._db.execute("CREATE TABLE IF NOT EXISTS push_subscriptions (subscription_id TEXT PRIMARY KEY, node_id TEXT, data TEXT, updated REAL)")
+            self._db.execute("CREATE TABLE IF NOT EXISTS pairings (code_sha256 TEXT PRIMARY KEY, data TEXT, updated REAL)")
+            self._db.execute("CREATE TABLE IF NOT EXISTS paired_devices (node_id TEXT PRIMARY KEY, data TEXT, updated REAL)")
+            self._db.execute("CREATE TABLE IF NOT EXISTS device_nonces (device_id TEXT, nonce TEXT, used REAL, PRIMARY KEY(device_id, nonce))")
             self._db.execute("CREATE TABLE IF NOT EXISTS sweeps (sweep_id TEXT PRIMARY KEY, data TEXT, updated REAL)")
             self._db.execute("CREATE TABLE IF NOT EXISTS plans (thread_id TEXT PRIMARY KEY, data TEXT, updated REAL)")
             self._db.execute("""CREATE TABLE IF NOT EXISTS sweep_events
@@ -63,6 +67,49 @@ class SqliteLedger:
         with self._lock:
             rows = self._db.execute("SELECT data FROM approvals ORDER BY updated DESC LIMIT ?", (limit,))
             return [json.loads(r[0]) for r in rows]
+
+    def upsert_push_subscription(self, subscription_id: str, node_id: str, record: dict) -> None:
+        with self._lock, self._db:
+            self._db.execute("INSERT OR REPLACE INTO push_subscriptions VALUES (?, ?, ?, ?)",
+                             (subscription_id, node_id, json.dumps(record), time.time()))
+
+    def list_push_subscriptions(self, node_id: str) -> list[dict]:
+        with self._lock:
+            rows = self._db.execute("SELECT data FROM push_subscriptions WHERE node_id = ? ORDER BY updated DESC",
+                                    (node_id,))
+            return [json.loads(r[0]) for r in rows]
+
+    def delete_push_subscription(self, subscription_id: str) -> None:
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM push_subscriptions WHERE subscription_id = ?", (subscription_id,))
+
+    def upsert_pairing(self, code_sha256: str, record: dict) -> None:
+        with self._lock, self._db:
+            self._db.execute("INSERT OR REPLACE INTO pairings VALUES (?, ?, ?)",
+                             (code_sha256, json.dumps(record), time.time()))
+
+    def get_pairing(self, code_sha256: str) -> dict | None:
+        with self._lock:
+            row = self._db.execute("SELECT data FROM pairings WHERE code_sha256 = ?", (code_sha256,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def upsert_paired_device(self, node_id: str, record: dict) -> None:
+        with self._lock, self._db:
+            self._db.execute("INSERT OR REPLACE INTO paired_devices VALUES (?, ?, ?)",
+                             (node_id, json.dumps(record), time.time()))
+
+    def get_paired_device(self, node_id: str) -> dict | None:
+        with self._lock:
+            row = self._db.execute("SELECT data FROM paired_devices WHERE node_id = ?", (node_id,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def consume_device_nonce(self, device_id: str, nonce: str) -> bool:
+        try:
+            with self._lock, self._db:
+                self._db.execute("INSERT INTO device_nonces VALUES (?, ?, ?)", (device_id, nonce, time.time()))
+            return True
+        except sqlite3.IntegrityError:
+            return False
 
     def upsert_sweep(self, sweep_id: str, record: dict) -> None:
         with self._lock, self._db:
@@ -164,6 +211,40 @@ class FirestoreLedger:
         query = (self._db.collection("approvals").order_by(
             "_updated", direction=firestore.Query.DESCENDING).limit(limit))
         return [{k: v for k, v in doc.to_dict().items() if k != "_updated"} for doc in query.stream()]
+
+    def upsert_push_subscription(self, subscription_id: str, node_id: str, record: dict) -> None:
+        self._db.collection("push_subscriptions").document(subscription_id).set(
+            {**record, "node_id": node_id, "_updated": time.time()})
+
+    def list_push_subscriptions(self, node_id: str) -> list[dict]:
+        docs = self._db.collection("push_subscriptions").where("node_id", "==", node_id).stream()
+        return [{k: v for k, v in doc.to_dict().items() if k != "_updated"} for doc in docs]
+
+    def delete_push_subscription(self, subscription_id: str) -> None:
+        self._db.collection("push_subscriptions").document(subscription_id).delete()
+
+    def upsert_pairing(self, code_sha256: str, record: dict) -> None:
+        self._db.collection("pairings").document(code_sha256).set({**record, "_updated": time.time()})
+
+    def get_pairing(self, code_sha256: str) -> dict | None:
+        snap = self._db.collection("pairings").document(code_sha256).get()
+        return {k: v for k, v in snap.to_dict().items() if k != "_updated"} if snap.exists else None
+
+    def upsert_paired_device(self, node_id: str, record: dict) -> None:
+        self._db.collection("paired_devices").document(node_id).set({**record, "_updated": time.time()})
+
+    def get_paired_device(self, node_id: str) -> dict | None:
+        snap = self._db.collection("paired_devices").document(node_id).get()
+        return {k: v for k, v in snap.to_dict().items() if k != "_updated"} if snap.exists else None
+
+    def consume_device_nonce(self, device_id: str, nonce: str) -> bool:
+        try:
+            self._db.collection("device_nonces").document(f"{device_id}:{nonce}").create({"used": time.time()})
+            return True
+        except Exception as exc:
+            if type(exc).__name__ in {"AlreadyExists", "Conflict"}:
+                return False
+            raise
 
     def upsert_sweep(self, sweep_id: str, record: dict) -> None:
         self._db.collection("sweeps").document(sweep_id).set({**record, "_updated": time.time()})

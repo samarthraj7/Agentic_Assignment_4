@@ -1,17 +1,17 @@
 {
   "environment": {
     "docker": {
-      "cpus": 2,
-      "mem_gb": 3.8,
-      "os": "Ubuntu 24.04.4 LTS",
-      "server": "29.5.2"
+      "cpus": 10,
+      "mem_gb": 7.7,
+      "os": "Docker Desktop",
+      "server": "29.2.1"
     },
     "machine": "arm64",
-    "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
-    "python": "3.14.7",
+    "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+    "python": "3.14.0",
     "sandbox": "docker"
   },
-  "generated_at": "2026-12-03T23:56:35.243564+00:00",
+  "generated_at": "2026-12-09T01:47:44.293874+00:00",
   "nodes": {
     "busy": "busy-cpu",
     "gpu": "gpu-box",
@@ -21,6 +21,208 @@
   "note": "fashion-mnist-mlp time-to-target uses 0.75 test accuracy; the first full run (2026-12-02) used 0.80, which no baseline reached, and the target was lowered after seeing that run",
   "runs": 3,
   "summary": {
+    "embedded-text-sentiment": {
+      "mesh": {
+        "best": {
+          "mean": 1.0,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 5,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 2.8233,
+          "n": 3,
+          "std": 0.0231
+        },
+        "parallelism": {
+          "mean": 1.27,
+          "n": 3,
+          "std": 0.01
+        },
+        "speedup_vs_single": 0.46,
+        "time_to_target_s": {
+          "mean": 0.4733,
+          "n": 3,
+          "std": 0.0058
+        },
+        "valid": true
+      },
+      "mesh-noverify": {
+        "best": {
+          "mean": 1.0,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 4,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 2.4367,
+          "n": 3,
+          "std": 0.0058
+        },
+        "parallelism": {
+          "mean": 1.34,
+          "n": 3,
+          "std": 0.0
+        },
+        "speedup_vs_single": 0.53,
+        "time_to_target_s": {
+          "mean": 0.47,
+          "n": 3,
+          "std": 0.01
+        },
+        "valid": true
+      },
+      "round-robin": {
+        "best": {
+          "mean": 1.0,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 1,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 4,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 2.39,
+          "n": 3,
+          "std": 0.0265
+        },
+        "parallelism": {
+          "mean": 1.36,
+          "n": 3,
+          "std": 0.0265
+        },
+        "speedup_vs_single": 0.54,
+        "time_to_target_s": {
+          "mean": 0.4433,
+          "n": 3,
+          "std": 0.0404
+        },
+        "valid": true
+      },
+      "rr-eligible": {
+        "best": {
+          "mean": 1.0,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 4,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 2.37,
+          "n": 3,
+          "std": 0.01
+        },
+        "parallelism": {
+          "mean": 1.39,
+          "n": 3,
+          "std": 0.01
+        },
+        "speedup_vs_single": 0.55,
+        "time_to_target_s": {
+          "mean": 0.4267,
+          "n": 3,
+          "std": 0.0058
+        },
+        "valid": true
+      },
+      "single": {
+        "best": {
+          "mean": 1.0,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 4,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 1.2933,
+          "n": 3,
+          "std": 0.0153
+        },
+        "parallelism": {
+          "mean": 0.83,
+          "n": 3,
+          "std": 0.0
+        },
+        "speedup_vs_single": 1.0,
+        "time_to_target_s": {
+          "mean": 0.29,
+          "n": 3,
+          "std": 0.01
+        },
+        "valid": true
+      }
+    },
     "fashion-mnist-mlp": {
       "mesh": {
         "best": {
@@ -45,20 +247,20 @@
         },
         "invalid_trials": [],
         "makespan_s": {
-          "mean": 12.5733,
+          "mean": 19.8667,
           "n": 3,
-          "std": 0.0153
+          "std": 1.0302
         },
         "parallelism": {
-          "mean": 2.8433,
+          "mean": 2.6933,
           "n": 3,
-          "std": 0.0153
+          "std": 0.0808
         },
-        "speedup_vs_single": 1.29,
+        "speedup_vs_single": 1.32,
         "time_to_target_s": {
-          "mean": 8.0567,
+          "mean": 11.76,
           "n": 3,
-          "std": 0.4562
+          "std": 0.5915
         },
         "valid": true
       },
@@ -85,20 +287,20 @@
         },
         "invalid_trials": [],
         "makespan_s": {
-          "mean": 9.0067,
+          "mean": 13.6067,
           "n": 3,
-          "std": 0.3915
+          "std": 0.7883
         },
         "parallelism": {
-          "mean": 3.5033,
+          "mean": 3.53,
           "n": 3,
-          "std": 0.1882
+          "std": 0.1323
         },
-        "speedup_vs_single": 1.81,
+        "speedup_vs_single": 1.92,
         "time_to_target_s": {
-          "mean": 7.71,
+          "mean": 11.62,
           "n": 3,
-          "std": 0.1819
+          "std": 0.1082
         },
         "valid": true
       },
@@ -125,20 +327,20 @@
         },
         "invalid_trials": [],
         "makespan_s": {
-          "mean": 9.81,
+          "mean": 12.99,
           "n": 3,
-          "std": 1.0825
+          "std": 0.6151
         },
         "parallelism": {
-          "mean": 3.47,
+          "mean": 3.5267,
           "n": 3,
-          "std": 0.0954
+          "std": 0.1909
         },
-        "speedup_vs_single": 1.66,
+        "speedup_vs_single": 2.01,
         "time_to_target_s": {
-          "mean": 8.2633,
+          "mean": 10.61,
           "n": 3,
-          "std": 1.2184
+          "std": 1.5581
         },
         "valid": true
       },
@@ -165,20 +367,20 @@
         },
         "invalid_trials": [],
         "makespan_s": {
-          "mean": 8.76,
+          "mean": 12.48,
           "n": 3,
-          "std": 0.459
+          "std": 1.0942
         },
         "parallelism": {
-          "mean": 3.6933,
+          "mean": 3.4867,
           "n": 3,
-          "std": 0.1266
+          "std": 0.2714
         },
-        "speedup_vs_single": 1.86,
+        "speedup_vs_single": 2.09,
         "time_to_target_s": {
-          "mean": 7.9433,
+          "mean": 10.54,
           "n": 3,
-          "std": 0.4477
+          "std": 2.3812
         },
         "valid": true
       },
@@ -205,20 +407,20 @@
         },
         "invalid_trials": [],
         "makespan_s": {
-          "mean": 16.26,
+          "mean": 26.13,
           "n": 3,
-          "std": 1.1955
+          "std": 6.5677
         },
         "parallelism": {
-          "mean": 0.98,
+          "mean": 0.9833,
           "n": 3,
-          "std": 0.0
+          "std": 0.0058
         },
         "speedup_vs_single": 1.0,
         "time_to_target_s": {
-          "mean": 8.2133,
+          "mean": 11.3967,
           "n": 3,
-          "std": 1.2274
+          "std": 1.5531
         },
         "valid": true
       }
@@ -247,20 +449,20 @@
         },
         "invalid_trials": [],
         "makespan_s": {
-          "mean": 9.71,
+          "mean": 10.1167,
           "n": 3,
-          "std": 0.0458
+          "std": 0.413
         },
         "parallelism": {
-          "mean": 3.1733,
+          "mean": 3.1567,
           "n": 3,
-          "std": 0.0115
+          "std": 0.1041
         },
-        "speedup_vs_single": 2.43,
+        "speedup_vs_single": 2.34,
         "time_to_target_s": {
-          "mean": 4.6533,
+          "mean": 4.7267,
           "n": 3,
-          "std": 0.0503
+          "std": 0.165
         },
         "valid": true
       },
@@ -287,20 +489,20 @@
         },
         "invalid_trials": [],
         "makespan_s": {
-          "mean": 5.6467,
+          "mean": 5.95,
           "n": 3,
-          "std": 0.0802
+          "std": 0.3407
         },
         "parallelism": {
-          "mean": 4.7233,
+          "mean": 4.5467,
           "n": 3,
-          "std": 0.0115
+          "std": 0.3089
         },
-        "speedup_vs_single": 4.18,
+        "speedup_vs_single": 3.98,
         "time_to_target_s": {
-          "mean": 4.6167,
+          "mean": 4.5833,
           "n": 3,
-          "std": 0.0862
+          "std": 0.2572
         },
         "valid": true
       },
@@ -327,20 +529,20 @@
         },
         "invalid_trials": [],
         "makespan_s": {
-          "mean": 5.62,
+          "mean": 5.7367,
           "n": 3,
-          "std": 0.04
+          "std": 0.185
         },
         "parallelism": {
-          "mean": 4.7867,
+          "mean": 4.8567,
           "n": 3,
-          "std": 0.0058
+          "std": 0.1097
         },
-        "speedup_vs_single": 4.2,
+        "speedup_vs_single": 4.13,
         "time_to_target_s": {
-          "mean": 4.6133,
+          "mean": 4.7267,
           "n": 3,
-          "std": 0.0451
+          "std": 0.1756
         },
         "valid": true
       },
@@ -367,20 +569,20 @@
         },
         "invalid_trials": [],
         "makespan_s": {
-          "mean": 5.58,
+          "mean": 6.3067,
           "n": 3,
-          "std": 0.04
+          "std": 0.5713
         },
         "parallelism": {
-          "mean": 4.9,
+          "mean": 4.5933,
           "n": 3,
-          "std": 0.1136
+          "std": 0.3182
         },
-        "speedup_vs_single": 4.23,
+        "speedup_vs_single": 3.76,
         "time_to_target_s": {
-          "mean": 4.5533,
+          "mean": 4.6633,
           "n": 3,
-          "std": 0.0551
+          "std": 0.0666
         },
         "valid": true
       },
@@ -407,26 +609,667 @@
         },
         "invalid_trials": [],
         "makespan_s": {
-          "mean": 23.6033,
+          "mean": 23.7067,
           "n": 3,
-          "std": 0.0907
+          "std": 0.0503
         },
         "parallelism": {
-          "mean": 0.99,
+          "mean": 0.9833,
           "n": 3,
-          "std": 0.0
+          "std": 0.0058
         },
         "speedup_vs_single": 1.0,
         "time_to_target_s": {
-          "mean": 19.5633,
+          "mean": 19.6667,
+          "n": 3,
+          "std": 0.0451
+        },
+        "valid": true
+      }
+    },
+    "synthetic-image-patterns": {
+      "mesh": {
+        "best": {
+          "mean": 1.0,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 5,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 2.8533,
+          "n": 3,
+          "std": 0.0153
+        },
+        "parallelism": {
+          "mean": 1.3167,
+          "n": 3,
+          "std": 0.0551
+        },
+        "speedup_vs_single": 0.5,
+        "time_to_target_s": {
+          "mean": 0.54,
+          "n": 3,
+          "std": 0.0656
+        },
+        "valid": true
+      },
+      "mesh-noverify": {
+        "best": {
+          "mean": 1.0,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 4,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 2.4633,
+          "n": 3,
+          "std": 0.0231
+        },
+        "parallelism": {
+          "mean": 1.3867,
+          "n": 3,
+          "std": 0.0231
+        },
+        "speedup_vs_single": 0.58,
+        "time_to_target_s": {
+          "mean": 0.5233,
+          "n": 3,
+          "std": 0.0321
+        },
+        "valid": true
+      },
+      "round-robin": {
+        "best": {
+          "mean": 1.0,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 1,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 4,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 2.3733,
+          "n": 3,
+          "std": 0.0058
+        },
+        "parallelism": {
+          "mean": 1.4133,
+          "n": 3,
+          "std": 0.0058
+        },
+        "speedup_vs_single": 0.61,
+        "time_to_target_s": {
+          "mean": 0.4433,
+          "n": 3,
+          "std": 0.0058
+        },
+        "valid": true
+      },
+      "rr-eligible": {
+        "best": {
+          "mean": 1.0,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 4,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 2.3867,
+          "n": 3,
+          "std": 0.0115
+        },
+        "parallelism": {
+          "mean": 1.3933,
+          "n": 3,
+          "std": 0.0058
+        },
+        "speedup_vs_single": 0.6,
+        "time_to_target_s": {
+          "mean": 0.4367,
+          "n": 3,
+          "std": 0.0058
+        },
+        "valid": true
+      },
+      "single": {
+        "best": {
+          "mean": 1.0,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 4,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 1.4367,
+          "n": 3,
+          "std": 0.0666
+        },
+        "parallelism": {
+          "mean": 0.84,
+          "n": 3,
+          "std": 0.01
+        },
+        "speedup_vs_single": 1.0,
+        "time_to_target_s": {
+          "mean": 0.31,
+          "n": 3,
+          "std": 0.0
+        },
+        "valid": true
+      }
+    },
+    "synthetic-tabular-logistic": {
+      "mesh": {
+        "best": {
+          "mean": 0.9556,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 5,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 2.8467,
+          "n": 3,
+          "std": 0.0961
+        },
+        "parallelism": {
+          "mean": 1.3867,
           "n": 3,
           "std": 0.085
+        },
+        "speedup_vs_single": 0.52,
+        "time_to_target_s": {
+          "mean": 0.58,
+          "n": 3,
+          "std": 0.0794
+        },
+        "valid": true
+      },
+      "mesh-noverify": {
+        "best": {
+          "mean": 0.9556,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 4,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 2.4767,
+          "n": 3,
+          "std": 0.0551
+        },
+        "parallelism": {
+          "mean": 1.6567,
+          "n": 3,
+          "std": 0.3958
+        },
+        "speedup_vs_single": 0.6,
+        "time_to_target_s": {
+          "mean": 0.6633,
+          "n": 3,
+          "std": 0.2173
+        },
+        "valid": true
+      },
+      "round-robin": {
+        "best": {
+          "mean": 0.9556,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 1,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 4,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 2.3967,
+          "n": 3,
+          "std": 0.0208
+        },
+        "parallelism": {
+          "mean": 1.58,
+          "n": 3,
+          "std": 0.3205
+        },
+        "speedup_vs_single": 0.62,
+        "time_to_target_s": {
+          "mean": 0.47,
+          "n": 3,
+          "std": 0.0781
+        },
+        "valid": true
+      },
+      "rr-eligible": {
+        "best": {
+          "mean": 0.9556,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 4,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 2.4167,
+          "n": 3,
+          "std": 0.0723
+        },
+        "parallelism": {
+          "mean": 1.43,
+          "n": 3,
+          "std": 0.0964
+        },
+        "speedup_vs_single": 0.61,
+        "time_to_target_s": {
+          "mean": 0.4933,
+          "n": 3,
+          "std": 0.0643
+        },
+        "valid": true
+      },
+      "single": {
+        "best": {
+          "mean": 0.9556,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 4,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 1.4833,
+          "n": 3,
+          "std": 0.1528
+        },
+        "parallelism": {
+          "mean": 0.8333,
+          "n": 3,
+          "std": 0.0058
+        },
+        "speedup_vs_single": 1.0,
+        "time_to_target_s": {
+          "mean": 0.3133,
+          "n": 3,
+          "std": 0.0058
+        },
+        "valid": true
+      }
+    },
+    "synthetic-time-series": {
+      "mesh": {
+        "best": {
+          "mean": 0.2341,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 5,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 2.83,
+          "n": 3,
+          "std": 0.0458
+        },
+        "parallelism": {
+          "mean": 1.2833,
+          "n": 3,
+          "std": 0.0451
+        },
+        "speedup_vs_single": 0.46,
+        "time_to_target_s": {
+          "mean": 0.53,
+          "n": 3,
+          "std": 0.04
+        },
+        "valid": true
+      },
+      "mesh-noverify": {
+        "best": {
+          "mean": 0.2341,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 4,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 2.4467,
+          "n": 3,
+          "std": 0.0289
+        },
+        "parallelism": {
+          "mean": 1.3967,
+          "n": 3,
+          "std": 0.0808
+        },
+        "speedup_vs_single": 0.53,
+        "time_to_target_s": {
+          "mean": 0.5333,
+          "n": 3,
+          "std": 0.1012
+        },
+        "valid": true
+      },
+      "round-robin": {
+        "best": {
+          "mean": 0.2341,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 1,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 4,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 2.3633,
+          "n": 3,
+          "std": 0.0058
+        },
+        "parallelism": {
+          "mean": 1.3767,
+          "n": 3,
+          "std": 0.0058
+        },
+        "speedup_vs_single": 0.55,
+        "time_to_target_s": {
+          "mean": 0.4267,
+          "n": 3,
+          "std": 0.0153
+        },
+        "valid": true
+      },
+      "rr-eligible": {
+        "best": {
+          "mean": 0.2341,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 4,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 2.3667,
+          "n": 3,
+          "std": 0.0058
+        },
+        "parallelism": {
+          "mean": 1.3833,
+          "n": 3,
+          "std": 0.0058
+        },
+        "speedup_vs_single": 0.55,
+        "time_to_target_s": {
+          "mean": 0.44,
+          "n": 3,
+          "std": 0.0173
+        },
+        "valid": true
+      },
+      "single": {
+        "best": {
+          "mean": 0.2341,
+          "n": 3,
+          "std": 0.0
+        },
+        "busy_owner_jobs": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "completed": {
+          "mean": 4,
+          "n": 3,
+          "std": 0.0
+        },
+        "failed_or_rejected": {
+          "mean": 0,
+          "n": 3,
+          "std": 0.0
+        },
+        "invalid_trials": [],
+        "makespan_s": {
+          "mean": 1.2933,
+          "n": 3,
+          "std": 0.0153
+        },
+        "parallelism": {
+          "mean": 0.8333,
+          "n": 3,
+          "std": 0.0058
+        },
+        "speedup_vs_single": 1.0,
+        "time_to_target_s": {
+          "mean": 0.62,
+          "n": 3,
+          "std": 0.01
         },
         "valid": true
       }
     }
   },
   "tasks": {
+    "embedded-text-sentiment": {
+      "configs": [
+        {
+          "alpha": 0.25,
+          "seed": 0,
+          "workload": "sentiment"
+        },
+        {
+          "alpha": 0.5,
+          "seed": 0,
+          "workload": "sentiment"
+        },
+        {
+          "alpha": 1.0,
+          "seed": 0,
+          "workload": "sentiment"
+        },
+        {
+          "alpha": 2.0,
+          "seed": 0,
+          "workload": "sentiment"
+        }
+      ],
+      "dir": "jobs/cpu_suite",
+      "image": "python:3.12-slim",
+      "objective": "accuracy:max",
+      "profile": {
+        "est_compute": "small",
+        "est_ram_gb": 0.5,
+        "min_cpu_count": 1,
+        "needs_gpu": false,
+        "parallel": true
+      },
+      "target": 1.0
+    },
     "fashion-mnist-mlp": {
       "configs": [
         {
@@ -518,6 +1361,135 @@
         "parallel": true
       },
       "target": 0.0001
+    },
+    "synthetic-image-patterns": {
+      "configs": [
+        {
+          "epochs": 3,
+          "l2": 0.0005,
+          "lr": 0.005,
+          "noise": 0.2,
+          "seed": 0,
+          "workload": "image_patterns"
+        },
+        {
+          "epochs": 3,
+          "l2": 0.0005,
+          "lr": 0.01,
+          "noise": 0.2,
+          "seed": 0,
+          "workload": "image_patterns"
+        },
+        {
+          "epochs": 3,
+          "l2": 0.0005,
+          "lr": 0.02,
+          "noise": 0.15,
+          "seed": 0,
+          "workload": "image_patterns"
+        },
+        {
+          "epochs": 3,
+          "l2": 0.0005,
+          "lr": 0.04,
+          "noise": 0.15,
+          "seed": 0,
+          "workload": "image_patterns"
+        }
+      ],
+      "dir": "jobs/cpu_suite",
+      "image": "python:3.12-slim",
+      "objective": "accuracy:max",
+      "profile": {
+        "est_compute": "small",
+        "est_ram_gb": 0.5,
+        "min_cpu_count": 1,
+        "needs_gpu": false,
+        "parallel": true
+      },
+      "target": 0.95
+    },
+    "synthetic-tabular-logistic": {
+      "configs": [
+        {
+          "epochs": 4,
+          "l2": 0.0,
+          "lr": 0.01,
+          "seed": 0,
+          "workload": "tabular"
+        },
+        {
+          "epochs": 4,
+          "l2": 0.001,
+          "lr": 0.03,
+          "seed": 0,
+          "workload": "tabular"
+        },
+        {
+          "epochs": 4,
+          "l2": 0.001,
+          "lr": 0.05,
+          "seed": 0,
+          "workload": "tabular"
+        },
+        {
+          "epochs": 4,
+          "l2": 0.01,
+          "lr": 0.08,
+          "seed": 0,
+          "workload": "tabular"
+        }
+      ],
+      "dir": "jobs/cpu_suite",
+      "image": "python:3.12-slim",
+      "objective": "accuracy:max",
+      "profile": {
+        "est_compute": "small",
+        "est_ram_gb": 0.5,
+        "min_cpu_count": 1,
+        "needs_gpu": false,
+        "parallel": true
+      },
+      "target": 0.9
+    },
+    "synthetic-time-series": {
+      "configs": [
+        {
+          "alpha": 0.15,
+          "horizon": 12,
+          "seed": 0,
+          "workload": "time_series"
+        },
+        {
+          "alpha": 0.3,
+          "horizon": 12,
+          "seed": 0,
+          "workload": "time_series"
+        },
+        {
+          "alpha": 0.5,
+          "horizon": 12,
+          "seed": 0,
+          "workload": "time_series"
+        },
+        {
+          "alpha": 0.75,
+          "horizon": 12,
+          "seed": 0,
+          "workload": "time_series"
+        }
+      ],
+      "dir": "jobs/cpu_suite",
+      "image": "python:3.12-slim",
+      "objective": "mae:min",
+      "profile": {
+        "est_compute": "small",
+        "est_ram_gb": 0.5,
+        "min_cpu_count": 1,
+        "needs_gpu": false,
+        "parallel": true
+      },
+      "target": 0.5
     }
   },
   "trials": [
@@ -531,10 +1503,10 @@
         "idle": 6
       },
       "jobs_run": 6,
-      "makespan_s": 23.52,
-      "parallelism": 0.99,
+      "makespan_s": 23.7,
+      "parallelism": 0.98,
       "task": "smoke-quadratic",
-      "time_to_target_s": 19.48,
+      "time_to_target_s": 19.67,
       "trial": 1
     },
     {
@@ -550,125 +1522,125 @@
         "slow": 1
       },
       "jobs_run": 6,
-      "makespan_s": 5.66,
-      "parallelism": 4.79,
-      "task": "smoke-quadratic",
-      "time_to_target_s": 4.66,
-      "trial": 1
-    },
-    {
-      "baseline": "rr-eligible",
-      "best": 0.0,
-      "busy_owner_jobs": 0,
-      "completed": 6,
-      "failed_or_rejected": 0,
-      "jobs_per_node": {
-        "gpu": 2,
-        "idle": 2,
-        "slow": 2
-      },
-      "jobs_run": 6,
-      "makespan_s": 5.62,
-      "parallelism": 4.98,
-      "task": "smoke-quadratic",
-      "time_to_target_s": 4.61,
-      "trial": 1
-    },
-    {
-      "baseline": "mesh-noverify",
-      "best": 0.0,
-      "busy_owner_jobs": 0,
-      "completed": 6,
-      "corrections": 0,
-      "failed_or_rejected": 0,
-      "jobs_per_node": {
-        "gpu": 2,
-        "idle": 3,
-        "slow": 1
-      },
-      "jobs_run": 6,
-      "makespan_s": 5.73,
-      "parallelism": 4.73,
-      "task": "smoke-quadratic",
-      "time_to_target_s": 4.71,
-      "trial": 1,
-      "verdicts": [],
-      "verified_best": false
-    },
-    {
-      "baseline": "mesh",
-      "best": 0.0,
-      "busy_owner_jobs": 0,
-      "completed": 7,
-      "corrections": 0,
-      "failed_or_rejected": 0,
-      "jobs_per_node": {
-        "gpu": 2,
-        "idle": 4,
-        "slow": 1
-      },
-      "jobs_run": 7,
-      "makespan_s": 9.7,
-      "parallelism": 3.18,
-      "task": "smoke-quadratic",
-      "time_to_target_s": 4.66,
-      "trial": 1,
-      "verdicts": [
-        "reproduced"
-      ],
-      "verified_best": true
-    },
-    {
-      "baseline": "single",
-      "best": 0.0,
-      "busy_owner_jobs": 0,
-      "completed": 6,
-      "failed_or_rejected": 0,
-      "jobs_per_node": {
-        "idle": 6
-      },
-      "jobs_run": 6,
-      "makespan_s": 23.59,
-      "parallelism": 0.99,
-      "task": "smoke-quadratic",
-      "time_to_target_s": 19.56,
-      "trial": 2
-    },
-    {
-      "baseline": "round-robin",
-      "best": 0.0,
-      "busy_owner_jobs": 1,
-      "completed": 6,
-      "failed_or_rejected": 0,
-      "jobs_per_node": {
-        "busy": 1,
-        "gpu": 2,
-        "idle": 2,
-        "slow": 1
-      },
-      "jobs_run": 6,
-      "makespan_s": 5.62,
-      "parallelism": 4.78,
-      "task": "smoke-quadratic",
-      "time_to_target_s": 4.61,
-      "trial": 2
-    },
-    {
-      "baseline": "rr-eligible",
-      "best": 0.0,
-      "busy_owner_jobs": 0,
-      "completed": 6,
-      "failed_or_rejected": 0,
-      "jobs_per_node": {
-        "gpu": 2,
-        "idle": 2,
-        "slow": 2
-      },
-      "jobs_run": 6,
-      "makespan_s": 5.54,
+      "makespan_s": 5.74,
       "parallelism": 4.77,
       "task": "smoke-quadratic",
-      "time_to_target_s": 4.5,
+      "time_to_target_s": 4.71,
+      "trial": 1
+    },
+    {
+      "baseline": "rr-eligible",
+      "best": 0.0,
+      "busy_owner_jobs": 0,
+      "completed": 6,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 2,
+        "idle": 2,
+        "slow": 2
+      },
+      "jobs_run": 6,
+      "makespan_s": 6.69,
+      "parallelism": 4.43,
+      "task": "smoke-quadratic",
+      "time_to_target_s": 4.74,
+      "trial": 1
+    },
+    {
+      "baseline": "mesh-noverify",
+      "best": 0.0,
+      "busy_owner_jobs": 0,
+      "completed": 6,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 2,
+        "idle": 3,
+        "slow": 1
+      },
+      "jobs_run": 6,
+      "makespan_s": 6.34,
+      "parallelism": 4.19,
+      "task": "smoke-quadratic",
+      "time_to_target_s": 4.29,
+      "trial": 1,
+      "verdicts": [],
+      "verified_best": false
+    },
+    {
+      "baseline": "mesh",
+      "best": 0.0,
+      "busy_owner_jobs": 0,
+      "completed": 7,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 2,
+        "idle": 4,
+        "slow": 1
+      },
+      "jobs_run": 7,
+      "makespan_s": 9.83,
+      "parallelism": 3.19,
+      "task": "smoke-quadratic",
+      "time_to_target_s": 4.73,
+      "trial": 1,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    },
+    {
+      "baseline": "single",
+      "best": 0.0,
+      "busy_owner_jobs": 0,
+      "completed": 6,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 6
+      },
+      "jobs_run": 6,
+      "makespan_s": 23.66,
+      "parallelism": 0.98,
+      "task": "smoke-quadratic",
+      "time_to_target_s": 19.62,
+      "trial": 2
+    },
+    {
+      "baseline": "round-robin",
+      "best": 0.0,
+      "busy_owner_jobs": 1,
+      "completed": 6,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 2,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 6,
+      "makespan_s": 5.55,
+      "parallelism": 4.98,
+      "task": "smoke-quadratic",
+      "time_to_target_s": 4.56,
+      "trial": 2
+    },
+    {
+      "baseline": "rr-eligible",
+      "best": 0.0,
+      "busy_owner_jobs": 0,
+      "completed": 6,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 2,
+        "idle": 2,
+        "slow": 2
+      },
+      "jobs_run": 6,
+      "makespan_s": 6.58,
+      "parallelism": 4.39,
+      "task": "smoke-quadratic",
+      "time_to_target_s": 4.62,
       "trial": 2
     },
     {
@@ -684,10 +1656,10 @@
         "slow": 1
       },
       "jobs_run": 6,
-      "makespan_s": 5.57,
-      "parallelism": 4.73,
+      "makespan_s": 5.8,
+      "parallelism": 4.72,
       "task": "smoke-quadratic",
-      "time_to_target_s": 4.54,
+      "time_to_target_s": 4.77,
       "trial": 2,
       "verdicts": [],
       "verified_best": false
@@ -705,10 +1677,10 @@
         "slow": 1
       },
       "jobs_run": 7,
-      "makespan_s": 9.76,
-      "parallelism": 3.18,
+      "makespan_s": 10.59,
+      "parallelism": 3.04,
       "task": "smoke-quadratic",
-      "time_to_target_s": 4.7,
+      "time_to_target_s": 4.56,
       "trial": 2,
       "verdicts": [
         "reproduced"
@@ -725,10 +1697,10 @@
         "idle": 6
       },
       "jobs_run": 6,
-      "makespan_s": 23.7,
+      "makespan_s": 23.76,
       "parallelism": 0.99,
       "task": "smoke-quadratic",
-      "time_to_target_s": 19.65,
+      "time_to_target_s": 19.71,
       "trial": 3
     },
     {
@@ -744,10 +1716,10 @@
         "slow": 1
       },
       "jobs_run": 6,
-      "makespan_s": 5.58,
-      "parallelism": 4.79,
+      "makespan_s": 5.92,
+      "parallelism": 4.82,
       "task": "smoke-quadratic",
-      "time_to_target_s": 4.57,
+      "time_to_target_s": 4.91,
       "trial": 3
     },
     {
@@ -762,10 +1734,10 @@
         "slow": 2
       },
       "jobs_run": 6,
-      "makespan_s": 5.58,
-      "parallelism": 4.95,
+      "makespan_s": 5.65,
+      "parallelism": 4.96,
       "task": "smoke-quadratic",
-      "time_to_target_s": 4.55,
+      "time_to_target_s": 4.63,
       "trial": 3
     },
     {
@@ -781,10 +1753,10 @@
         "slow": 1
       },
       "jobs_run": 6,
-      "makespan_s": 5.64,
-      "parallelism": 4.71,
+      "makespan_s": 5.71,
+      "parallelism": 4.73,
       "task": "smoke-quadratic",
-      "time_to_target_s": 4.6,
+      "time_to_target_s": 4.69,
       "trial": 3,
       "verdicts": [],
       "verified_best": false
@@ -802,10 +1774,10 @@
         "slow": 1
       },
       "jobs_run": 7,
-      "makespan_s": 9.67,
-      "parallelism": 3.16,
+      "makespan_s": 9.93,
+      "parallelism": 3.24,
       "task": "smoke-quadratic",
-      "time_to_target_s": 4.6,
+      "time_to_target_s": 4.89,
       "trial": 3,
       "verdicts": [
         "reproduced"
@@ -822,10 +1794,10 @@
         "idle": 4
       },
       "jobs_run": 4,
-      "makespan_s": 17.64,
+      "makespan_s": 19.27,
       "parallelism": 0.98,
       "task": "fashion-mnist-mlp",
-      "time_to_target_s": 9.63,
+      "time_to_target_s": 9.76,
       "trial": 1
     },
     {
@@ -841,10 +1813,10 @@
         "slow": 1
       },
       "jobs_run": 4,
-      "makespan_s": 11.06,
-      "parallelism": 3.58,
+      "makespan_s": 12.65,
+      "parallelism": 3.6,
       "task": "fashion-mnist-mlp",
-      "time_to_target_s": 9.67,
+      "time_to_target_s": 8.91,
       "trial": 1
     },
     {
@@ -859,10 +1831,10 @@
         "slow": 1
       },
       "jobs_run": 4,
-      "makespan_s": 8.5,
-      "parallelism": 3.74,
+      "makespan_s": 13.4,
+      "parallelism": 3.8,
       "task": "fashion-mnist-mlp",
-      "time_to_target_s": 8.0,
+      "time_to_target_s": 13.19,
       "trial": 1
     },
     {
@@ -878,10 +1850,10 @@
         "slow": 1
       },
       "jobs_run": 4,
-      "makespan_s": 9.29,
-      "parallelism": 3.38,
+      "makespan_s": 14.13,
+      "parallelism": 3.43,
       "task": "fashion-mnist-mlp",
-      "time_to_target_s": 7.6,
+      "time_to_target_s": 11.71,
       "trial": 1,
       "verdicts": [],
       "verified_best": false
@@ -899,10 +1871,10 @@
         "slow": 1
       },
       "jobs_run": 5,
-      "makespan_s": 12.57,
-      "parallelism": 2.84,
+      "makespan_s": 20.78,
+      "parallelism": 2.62,
       "task": "fashion-mnist-mlp",
-      "time_to_target_s": 7.53,
+      "time_to_target_s": 11.98,
       "trial": 1,
       "verdicts": [
         "reproduced"
@@ -919,10 +1891,10 @@
         "idle": 4
       },
       "jobs_run": 4,
-      "makespan_s": 15.54,
-      "parallelism": 0.98,
+      "makespan_s": 26.76,
+      "parallelism": 0.99,
       "task": "fashion-mnist-mlp",
-      "time_to_target_s": 7.47,
+      "time_to_target_s": 11.58,
       "trial": 2
     },
     {
@@ -938,10 +1910,10 @@
         "slow": 1
       },
       "jobs_run": 4,
-      "makespan_s": 9.19,
-      "parallelism": 3.42,
+      "makespan_s": 13.7,
+      "parallelism": 3.31,
       "task": "fashion-mnist-mlp",
-      "time_to_target_s": 7.58,
+      "time_to_target_s": 10.95,
       "trial": 2
     },
     {
@@ -956,10 +1928,10 @@
         "slow": 1
       },
       "jobs_run": 4,
-      "makespan_s": 9.29,
-      "parallelism": 3.55,
+      "makespan_s": 11.27,
+      "parallelism": 3.33,
       "task": "fashion-mnist-mlp",
-      "time_to_target_s": 8.36,
+      "time_to_target_s": 8.58,
       "trial": 2
     },
     {
@@ -975,10 +1947,10 @@
         "slow": 1
       },
       "jobs_run": 4,
-      "makespan_s": 8.56,
-      "parallelism": 3.72,
+      "makespan_s": 13.99,
+      "parallelism": 3.48,
       "task": "fashion-mnist-mlp",
-      "time_to_target_s": 7.92,
+      "time_to_target_s": 11.5,
       "trial": 2,
       "verdicts": [],
       "verified_best": false
@@ -996,10 +1968,10 @@
         "slow": 1
       },
       "jobs_run": 5,
-      "makespan_s": 12.59,
-      "parallelism": 2.86,
+      "makespan_s": 20.07,
+      "parallelism": 2.78,
       "task": "fashion-mnist-mlp",
-      "time_to_target_s": 8.33,
+      "time_to_target_s": 12.21,
       "trial": 2,
       "verdicts": [
         "reproduced"
@@ -1016,10 +1988,10 @@
         "idle": 4
       },
       "jobs_run": 4,
-      "makespan_s": 15.6,
+      "makespan_s": 32.36,
       "parallelism": 0.98,
       "task": "fashion-mnist-mlp",
-      "time_to_target_s": 7.54,
+      "time_to_target_s": 12.85,
       "trial": 3
     },
     {
@@ -1035,10 +2007,10 @@
         "slow": 1
       },
       "jobs_run": 4,
-      "makespan_s": 9.18,
-      "parallelism": 3.41,
+      "makespan_s": 12.62,
+      "parallelism": 3.67,
       "task": "fashion-mnist-mlp",
-      "time_to_target_s": 7.54,
+      "time_to_target_s": 11.97,
       "trial": 3
     },
     {
@@ -1053,10 +2025,10 @@
         "slow": 1
       },
       "jobs_run": 4,
-      "makespan_s": 8.49,
-      "parallelism": 3.79,
+      "makespan_s": 12.77,
+      "parallelism": 3.33,
       "task": "fashion-mnist-mlp",
-      "time_to_target_s": 7.47,
+      "time_to_target_s": 9.85,
       "trial": 3
     },
     {
@@ -1072,10 +2044,10 @@
         "slow": 1
       },
       "jobs_run": 4,
-      "makespan_s": 9.17,
-      "parallelism": 3.41,
+      "makespan_s": 12.7,
+      "parallelism": 3.68,
       "task": "fashion-mnist-mlp",
-      "time_to_target_s": 7.61,
+      "time_to_target_s": 11.65,
       "trial": 3,
       "verdicts": [],
       "verified_best": false
@@ -1093,10 +2065,1174 @@
         "slow": 1
       },
       "jobs_run": 5,
-      "makespan_s": 12.56,
-      "parallelism": 2.83,
+      "makespan_s": 18.75,
+      "parallelism": 2.68,
       "task": "fashion-mnist-mlp",
-      "time_to_target_s": 8.31,
+      "time_to_target_s": 11.09,
+      "trial": 3,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    },
+    {
+      "baseline": "single",
+      "best": 0.955556,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 4
+      },
+      "jobs_run": 4,
+      "makespan_s": 1.65,
+      "parallelism": 0.84,
+      "task": "synthetic-tabular-logistic",
+      "time_to_target_s": 0.32,
+      "trial": 1
+    },
+    {
+      "baseline": "round-robin",
+      "best": 0.955556,
+      "busy_owner_jobs": 1,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 1,
+        "idle": 1,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.42,
+      "parallelism": 1.95,
+      "task": "synthetic-tabular-logistic",
+      "time_to_target_s": 0.56,
+      "trial": 1
+    },
+    {
+      "baseline": "rr-eligible",
+      "best": 0.955556,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.37,
+      "parallelism": 1.39,
+      "task": "synthetic-tabular-logistic",
+      "time_to_target_s": 0.42,
+      "trial": 1
+    },
+    {
+      "baseline": "mesh-noverify",
+      "best": 0.955556,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.45,
+      "parallelism": 1.38,
+      "task": "synthetic-tabular-logistic",
+      "time_to_target_s": 0.5,
+      "trial": 1,
+      "verdicts": [],
+      "verified_best": false
+    },
+    {
+      "baseline": "mesh",
+      "best": 0.955556,
+      "busy_owner_jobs": 0,
+      "completed": 5,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 3,
+        "slow": 1
+      },
+      "jobs_run": 5,
+      "makespan_s": 2.83,
+      "parallelism": 1.45,
+      "task": "synthetic-tabular-logistic",
+      "time_to_target_s": 0.64,
+      "trial": 1,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    },
+    {
+      "baseline": "single",
+      "best": 0.955556,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 4
+      },
+      "jobs_run": 4,
+      "makespan_s": 1.35,
+      "parallelism": 0.83,
+      "task": "synthetic-tabular-logistic",
+      "time_to_target_s": 0.31,
+      "trial": 2
+    },
+    {
+      "baseline": "round-robin",
+      "best": 0.955556,
+      "busy_owner_jobs": 1,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 1,
+        "idle": 1,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.39,
+      "parallelism": 1.39,
+      "task": "synthetic-tabular-logistic",
+      "time_to_target_s": 0.42,
+      "trial": 2
+    },
+    {
+      "baseline": "rr-eligible",
+      "best": 0.955556,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.5,
+      "parallelism": 1.36,
+      "task": "synthetic-tabular-logistic",
+      "time_to_target_s": 0.54,
+      "trial": 2
+    },
+    {
+      "baseline": "mesh-noverify",
+      "best": 0.955556,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.54,
+      "parallelism": 2.11,
+      "task": "synthetic-tabular-logistic",
+      "time_to_target_s": 0.91,
+      "trial": 2,
+      "verdicts": [],
+      "verified_best": false
+    },
+    {
+      "baseline": "mesh",
+      "best": 0.955556,
+      "busy_owner_jobs": 0,
+      "completed": 5,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 3,
+        "slow": 1
+      },
+      "jobs_run": 5,
+      "makespan_s": 2.95,
+      "parallelism": 1.29,
+      "task": "synthetic-tabular-logistic",
+      "time_to_target_s": 0.49,
+      "trial": 2,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    },
+    {
+      "baseline": "single",
+      "best": 0.955556,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 4
+      },
+      "jobs_run": 4,
+      "makespan_s": 1.45,
+      "parallelism": 0.83,
+      "task": "synthetic-tabular-logistic",
+      "time_to_target_s": 0.31,
+      "trial": 3
+    },
+    {
+      "baseline": "round-robin",
+      "best": 0.955556,
+      "busy_owner_jobs": 1,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 1,
+        "idle": 1,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.38,
+      "parallelism": 1.4,
+      "task": "synthetic-tabular-logistic",
+      "time_to_target_s": 0.43,
+      "trial": 3
+    },
+    {
+      "baseline": "rr-eligible",
+      "best": 0.955556,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.38,
+      "parallelism": 1.54,
+      "task": "synthetic-tabular-logistic",
+      "time_to_target_s": 0.52,
+      "trial": 3
+    },
+    {
+      "baseline": "mesh-noverify",
+      "best": 0.955556,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.44,
+      "parallelism": 1.48,
+      "task": "synthetic-tabular-logistic",
+      "time_to_target_s": 0.58,
+      "trial": 3,
+      "verdicts": [],
+      "verified_best": false
+    },
+    {
+      "baseline": "mesh",
+      "best": 0.955556,
+      "busy_owner_jobs": 0,
+      "completed": 5,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 3,
+        "slow": 1
+      },
+      "jobs_run": 5,
+      "makespan_s": 2.76,
+      "parallelism": 1.42,
+      "task": "synthetic-tabular-logistic",
+      "time_to_target_s": 0.61,
+      "trial": 3,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    },
+    {
+      "baseline": "single",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 4
+      },
+      "jobs_run": 4,
+      "makespan_s": 1.48,
+      "parallelism": 0.85,
+      "task": "synthetic-image-patterns",
+      "time_to_target_s": 0.31,
+      "trial": 1
+    },
+    {
+      "baseline": "round-robin",
+      "best": 1.0,
+      "busy_owner_jobs": 1,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 1,
+        "idle": 1,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.38,
+      "parallelism": 1.42,
+      "task": "synthetic-image-patterns",
+      "time_to_target_s": 0.45,
+      "trial": 1
+    },
+    {
+      "baseline": "rr-eligible",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.38,
+      "parallelism": 1.4,
+      "task": "synthetic-image-patterns",
+      "time_to_target_s": 0.43,
+      "trial": 1
+    },
+    {
+      "baseline": "mesh-noverify",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.49,
+      "parallelism": 1.36,
+      "task": "synthetic-image-patterns",
+      "time_to_target_s": 0.56,
+      "trial": 1,
+      "verdicts": [],
+      "verified_best": false
+    },
+    {
+      "baseline": "mesh",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 5,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 2,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 5,
+      "makespan_s": 2.84,
+      "parallelism": 1.38,
+      "task": "synthetic-image-patterns",
+      "time_to_target_s": 0.61,
+      "trial": 1,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    },
+    {
+      "baseline": "single",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 4
+      },
+      "jobs_run": 4,
+      "makespan_s": 1.47,
+      "parallelism": 0.84,
+      "task": "synthetic-image-patterns",
+      "time_to_target_s": 0.31,
+      "trial": 2
+    },
+    {
+      "baseline": "round-robin",
+      "best": 1.0,
+      "busy_owner_jobs": 1,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 1,
+        "idle": 1,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.37,
+      "parallelism": 1.41,
+      "task": "synthetic-image-patterns",
+      "time_to_target_s": 0.44,
+      "trial": 2
+    },
+    {
+      "baseline": "rr-eligible",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.4,
+      "parallelism": 1.39,
+      "task": "synthetic-image-patterns",
+      "time_to_target_s": 0.44,
+      "trial": 2
+    },
+    {
+      "baseline": "mesh-noverify",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.45,
+      "parallelism": 1.4,
+      "task": "synthetic-image-patterns",
+      "time_to_target_s": 0.51,
+      "trial": 2,
+      "verdicts": [],
+      "verified_best": false
+    },
+    {
+      "baseline": "mesh",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 5,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 2,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 5,
+      "makespan_s": 2.85,
+      "parallelism": 1.28,
+      "task": "synthetic-image-patterns",
+      "time_to_target_s": 0.48,
+      "trial": 2,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    },
+    {
+      "baseline": "single",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 4
+      },
+      "jobs_run": 4,
+      "makespan_s": 1.36,
+      "parallelism": 0.83,
+      "task": "synthetic-image-patterns",
+      "time_to_target_s": 0.31,
+      "trial": 3
+    },
+    {
+      "baseline": "round-robin",
+      "best": 1.0,
+      "busy_owner_jobs": 1,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 1,
+        "idle": 1,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.37,
+      "parallelism": 1.41,
+      "task": "synthetic-image-patterns",
+      "time_to_target_s": 0.44,
+      "trial": 3
+    },
+    {
+      "baseline": "rr-eligible",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.38,
+      "parallelism": 1.39,
+      "task": "synthetic-image-patterns",
+      "time_to_target_s": 0.44,
+      "trial": 3
+    },
+    {
+      "baseline": "mesh-noverify",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.45,
+      "parallelism": 1.4,
+      "task": "synthetic-image-patterns",
+      "time_to_target_s": 0.5,
+      "trial": 3,
+      "verdicts": [],
+      "verified_best": false
+    },
+    {
+      "baseline": "mesh",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 5,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 2,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 5,
+      "makespan_s": 2.87,
+      "parallelism": 1.29,
+      "task": "synthetic-image-patterns",
+      "time_to_target_s": 0.53,
+      "trial": 3,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    },
+    {
+      "baseline": "single",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 4
+      },
+      "jobs_run": 4,
+      "makespan_s": 1.31,
+      "parallelism": 0.83,
+      "task": "embedded-text-sentiment",
+      "time_to_target_s": 0.29,
+      "trial": 1
+    },
+    {
+      "baseline": "round-robin",
+      "best": 1.0,
+      "busy_owner_jobs": 1,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 1,
+        "idle": 1,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.4,
+      "parallelism": 1.37,
+      "task": "embedded-text-sentiment",
+      "time_to_target_s": 0.42,
+      "trial": 1
+    },
+    {
+      "baseline": "rr-eligible",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.36,
+      "parallelism": 1.4,
+      "task": "embedded-text-sentiment",
+      "time_to_target_s": 0.42,
+      "trial": 1
+    },
+    {
+      "baseline": "mesh-noverify",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.44,
+      "parallelism": 1.34,
+      "task": "embedded-text-sentiment",
+      "time_to_target_s": 0.48,
+      "trial": 1,
+      "verdicts": [],
+      "verified_best": false
+    },
+    {
+      "baseline": "mesh",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 5,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 2,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 5,
+      "makespan_s": 2.85,
+      "parallelism": 1.26,
+      "task": "embedded-text-sentiment",
+      "time_to_target_s": 0.47,
+      "trial": 1,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    },
+    {
+      "baseline": "single",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 4
+      },
+      "jobs_run": 4,
+      "makespan_s": 1.29,
+      "parallelism": 0.83,
+      "task": "embedded-text-sentiment",
+      "time_to_target_s": 0.3,
+      "trial": 2
+    },
+    {
+      "baseline": "round-robin",
+      "best": 1.0,
+      "busy_owner_jobs": 1,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 1,
+        "idle": 1,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.36,
+      "parallelism": 1.38,
+      "task": "embedded-text-sentiment",
+      "time_to_target_s": 0.42,
+      "trial": 2
+    },
+    {
+      "baseline": "rr-eligible",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.38,
+      "parallelism": 1.39,
+      "task": "embedded-text-sentiment",
+      "time_to_target_s": 0.43,
+      "trial": 2
+    },
+    {
+      "baseline": "mesh-noverify",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.43,
+      "parallelism": 1.34,
+      "task": "embedded-text-sentiment",
+      "time_to_target_s": 0.46,
+      "trial": 2,
+      "verdicts": [],
+      "verified_best": false
+    },
+    {
+      "baseline": "mesh",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 5,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 2,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 5,
+      "makespan_s": 2.81,
+      "parallelism": 1.28,
+      "task": "embedded-text-sentiment",
+      "time_to_target_s": 0.48,
+      "trial": 2,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    },
+    {
+      "baseline": "single",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 4
+      },
+      "jobs_run": 4,
+      "makespan_s": 1.28,
+      "parallelism": 0.83,
+      "task": "embedded-text-sentiment",
+      "time_to_target_s": 0.28,
+      "trial": 3
+    },
+    {
+      "baseline": "round-robin",
+      "best": 1.0,
+      "busy_owner_jobs": 1,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 1,
+        "idle": 1,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.41,
+      "parallelism": 1.33,
+      "task": "embedded-text-sentiment",
+      "time_to_target_s": 0.49,
+      "trial": 3
+    },
+    {
+      "baseline": "rr-eligible",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.37,
+      "parallelism": 1.38,
+      "task": "embedded-text-sentiment",
+      "time_to_target_s": 0.43,
+      "trial": 3
+    },
+    {
+      "baseline": "mesh-noverify",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.44,
+      "parallelism": 1.34,
+      "task": "embedded-text-sentiment",
+      "time_to_target_s": 0.47,
+      "trial": 3,
+      "verdicts": [],
+      "verified_best": false
+    },
+    {
+      "baseline": "mesh",
+      "best": 1.0,
+      "busy_owner_jobs": 0,
+      "completed": 5,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 2,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 5,
+      "makespan_s": 2.81,
+      "parallelism": 1.27,
+      "task": "embedded-text-sentiment",
+      "time_to_target_s": 0.47,
+      "trial": 3,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    },
+    {
+      "baseline": "single",
+      "best": 0.234112,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 4
+      },
+      "jobs_run": 4,
+      "makespan_s": 1.28,
+      "parallelism": 0.83,
+      "task": "synthetic-time-series",
+      "time_to_target_s": 0.61,
+      "trial": 1
+    },
+    {
+      "baseline": "round-robin",
+      "best": 0.234112,
+      "busy_owner_jobs": 1,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 1,
+        "idle": 1,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.36,
+      "parallelism": 1.37,
+      "task": "synthetic-time-series",
+      "time_to_target_s": 0.41,
+      "trial": 1
+    },
+    {
+      "baseline": "rr-eligible",
+      "best": 0.234112,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.37,
+      "parallelism": 1.38,
+      "task": "synthetic-time-series",
+      "time_to_target_s": 0.42,
+      "trial": 1
+    },
+    {
+      "baseline": "mesh-noverify",
+      "best": 0.234112,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.48,
+      "parallelism": 1.49,
+      "task": "synthetic-time-series",
+      "time_to_target_s": 0.65,
+      "trial": 1,
+      "verdicts": [],
+      "verified_best": false
+    },
+    {
+      "baseline": "mesh",
+      "best": 0.234112,
+      "busy_owner_jobs": 0,
+      "completed": 5,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 2,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 5,
+      "makespan_s": 2.82,
+      "parallelism": 1.33,
+      "task": "synthetic-time-series",
+      "time_to_target_s": 0.53,
+      "trial": 1,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    },
+    {
+      "baseline": "single",
+      "best": 0.234112,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 4
+      },
+      "jobs_run": 4,
+      "makespan_s": 1.31,
+      "parallelism": 0.84,
+      "task": "synthetic-time-series",
+      "time_to_target_s": 0.62,
+      "trial": 2
+    },
+    {
+      "baseline": "round-robin",
+      "best": 0.234112,
+      "busy_owner_jobs": 1,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 1,
+        "idle": 1,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.36,
+      "parallelism": 1.38,
+      "task": "synthetic-time-series",
+      "time_to_target_s": 0.43,
+      "trial": 2
+    },
+    {
+      "baseline": "rr-eligible",
+      "best": 0.234112,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.36,
+      "parallelism": 1.39,
+      "task": "synthetic-time-series",
+      "time_to_target_s": 0.45,
+      "trial": 2
+    },
+    {
+      "baseline": "mesh-noverify",
+      "best": 0.234112,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.43,
+      "parallelism": 1.35,
+      "task": "synthetic-time-series",
+      "time_to_target_s": 0.48,
+      "trial": 2,
+      "verdicts": [],
+      "verified_best": false
+    },
+    {
+      "baseline": "mesh",
+      "best": 0.234112,
+      "busy_owner_jobs": 0,
+      "completed": 5,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 2,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 5,
+      "makespan_s": 2.88,
+      "parallelism": 1.24,
+      "task": "synthetic-time-series",
+      "time_to_target_s": 0.57,
+      "trial": 2,
+      "verdicts": [
+        "reproduced"
+      ],
+      "verified_best": true
+    },
+    {
+      "baseline": "single",
+      "best": 0.234112,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "idle": 4
+      },
+      "jobs_run": 4,
+      "makespan_s": 1.29,
+      "parallelism": 0.83,
+      "task": "synthetic-time-series",
+      "time_to_target_s": 0.63,
+      "trial": 3
+    },
+    {
+      "baseline": "round-robin",
+      "best": 0.234112,
+      "busy_owner_jobs": 1,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "busy": 1,
+        "gpu": 1,
+        "idle": 1,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.37,
+      "parallelism": 1.38,
+      "task": "synthetic-time-series",
+      "time_to_target_s": 0.44,
+      "trial": 3
+    },
+    {
+      "baseline": "rr-eligible",
+      "best": 0.234112,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.37,
+      "parallelism": 1.38,
+      "task": "synthetic-time-series",
+      "time_to_target_s": 0.45,
+      "trial": 3
+    },
+    {
+      "baseline": "mesh-noverify",
+      "best": 0.234112,
+      "busy_owner_jobs": 0,
+      "completed": 4,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 1,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 4,
+      "makespan_s": 2.43,
+      "parallelism": 1.35,
+      "task": "synthetic-time-series",
+      "time_to_target_s": 0.47,
+      "trial": 3,
+      "verdicts": [],
+      "verified_best": false
+    },
+    {
+      "baseline": "mesh",
+      "best": 0.234112,
+      "busy_owner_jobs": 0,
+      "completed": 5,
+      "corrections": 0,
+      "failed_or_rejected": 0,
+      "jobs_per_node": {
+        "gpu": 2,
+        "idle": 2,
+        "slow": 1
+      },
+      "jobs_run": 5,
+      "makespan_s": 2.79,
+      "parallelism": 1.28,
+      "task": "synthetic-time-series",
+      "time_to_target_s": 0.49,
       "trial": 3,
       "verdicts": [
         "reproduced"

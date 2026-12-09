@@ -9,9 +9,12 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import os
+import secrets
 import sys
+import time
 import uuid
 from collections.abc import Awaitable, Callable
 from pathlib import Path
@@ -23,6 +26,7 @@ from a2a.types import CancelTaskRequest, Message, Role, SendMessageRequest, Task
 
 from shared.card_trust import card_verifier
 from shared.schemas import CodingResult, CodingTask, JobManifest, TaskProfile
+from shared.signing import load_or_create_key, node_id_for, public_b64, sign
 
 HUB = os.environ.get("HUB_URL", "http://127.0.0.1:8080").rstrip("/")
 
@@ -289,11 +293,53 @@ def _agent_command(args) -> None:
     raise SystemExit(0 if result.exit_code == 0 else 1)
 
 
+def _join_command(args) -> None:
+    """Create a one-time phone pairing and save only the phone's public key locally."""
+    import qrcode
+
+    home = Path(os.environ.get("MESH_HOME", Path.home() / ".experimentmesh"))
+    key = load_or_create_key(home / "node_key.pem")
+    node_id = node_id_for(public_b64(key))
+    code = secrets.token_urlsafe(24)
+    expires_at = time.time() + args.timeout
+    payload = {"node_id": node_id, "code_sha256": hashlib.sha256(code.encode()).hexdigest(),
+               "expires_at": expires_at, "ts": time.time()}
+    response = httpx.post(f"{HUB}/pairings", json={"node_id": node_id, "payload": payload,
+                                                    "signature": sign(key, payload)}, timeout=15)
+    if response.status_code == 404:
+        raise SystemExit("this node is not registered; start node.daemon, then run mesh join again")
+    response.raise_for_status()
+    url = f"{HUB}/pair?node_id={node_id}&code={code}"
+    qr = qrcode.QRCode(border=1)
+    qr.add_data(url)
+    qr.make(fit=True)
+    print("Scan this one-time QR code with the owner's phone (expires in 5 minutes):")
+    qr.print_ascii(invert=True)
+    print(url)
+    deadline = time.time() + args.timeout
+    while time.time() < deadline:
+        status = httpx.get(f"{HUB}/pairings/status", params={"node_id": node_id, "code": code}, timeout=15)
+        status.raise_for_status()
+        body = status.json()
+        if body.get("status") == "completed" and body.get("device"):
+            path = home / "paired_device.json"
+            temporary = path.with_suffix(".json.tmp")
+            temporary.write_text(json.dumps(body["device"], indent=2))
+            temporary.chmod(0o600)
+            temporary.replace(path)
+            print(f"paired owner phone {body['device']['device_id']}; the running node will reload it")
+            return
+        time.sleep(1)
+    raise SystemExit("pairing expired before the phone completed it; run mesh join again")
+
+
 def main(argv=None) -> None:
     ap = argparse.ArgumentParser(prog="mesh")
     sub = ap.add_subparsers(dest="cmd", required=True)
     sub.add_parser("nodes")
     sub.add_parser("runs")
+    join = sub.add_parser("join", help="pair an owner's phone as this node's approval signer")
+    join.add_argument("--timeout", type=int, default=300, choices=range(60, 601), metavar="SECONDS")
     doctor = sub.add_parser("doctor", help="check Docker, hub, clock, grant, GPU and Ollama readiness")
     doctor.add_argument("--json", action="store_true", help="machine-readable check results")
     agent = sub.add_parser("agent", help="check, connect, disconnect or test a local coding agent")
@@ -333,7 +379,13 @@ def main(argv=None) -> None:
     w.add_argument("--max-rounds", type=int, default=1, help="extra rounds widen the search past a range edge")
     w.add_argument("--search-keys", help="comma-separated params to widen (default: params that vary)")
     w.add_argument("--divergence-factor", type=float, default=5.0, help="abort when loss exceeds this x initial")
+    w.add_argument("--job-seconds-budget", type=int, default=3600,
+                   help="maximum reserved container runtime for the whole sweep")
     args = ap.parse_args(argv)
+
+    if args.cmd == "join":
+        _join_command(args)
+        return
 
     if args.cmd == "agent":
         _agent_command(args)
@@ -369,7 +421,8 @@ def main(argv=None) -> None:
         outcome = asyncio.run(run_sweep(base, configs, TaskProfile.model_validate_json(args.profile), HUB,
                                         objective=Objective.parse(args.objective), verify_top_k=args.verify_top_k,
                                         max_rounds=args.max_rounds, divergence_factor=args.divergence_factor,
-                                        search_keys=args.search_keys.split(",") if args.search_keys else None))
+                                        search_keys=args.search_keys.split(",") if args.search_keys else None,
+                                        job_seconds_budget=args.job_seconds_budget))
         print(json.dumps(outcome.model_dump(), indent=2))
         sys.exit(0 if outcome.status == "completed" else 1)
 

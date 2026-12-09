@@ -32,6 +32,7 @@ from node.coding.workspace import WorkspaceManager
 from node.telemetry import collect_telemetry, load_simulated_profile
 from shared.schemas import (ApprovalRequest, CodingTask, Grant, JobManifest, RunResult, Telemetry,
                             VerificationNote, wire_safe)
+from shared.device_approval import validate_decision_payload, verify_device_signature
 from shared.card_trust import sign_card
 from shared.signing import load_or_create_key, node_id_for, public_b64, sign
 
@@ -57,6 +58,25 @@ def _free_port() -> int:
         return s.getsockname()[1]
 
 
+def verify_paired_decision(approval: ApprovalRequest, paired_device: dict, used_nonces: set[str]) -> tuple[bool, str]:
+    payload = approval.signed_decision
+    device_id = paired_device.get("device_id", "")
+    if approval.approver_device_id != device_id or not validate_decision_payload(payload, approval.approval_id, device_id):
+        return False, "approval payload does not match the paired device or request"
+    if not verify_device_signature(paired_device.get("public_jwk", {}), payload, approval.device_signature):
+        return False, "approval signature was not made by the paired device"
+    nonce = payload["nonce"]
+    if nonce in used_nonces:
+        return False, "approval signature was replayed"
+    expected = ("denied" if payload["decision"] == "denied" else
+                "approved-with-limits" if any(value is not None for value in approval.limits.model_dump().values())
+                else "approved")
+    if approval.status != expected:
+        return False, "signed decision does not match the hub's approval status"
+    used_nonces.add(nonce)
+    return True, "paired-device signature verified"
+
+
 class NodeDaemon:
     def __init__(self, hub_url: str, name: str, home: Path):
         home.mkdir(parents=True, exist_ok=True)
@@ -68,6 +88,10 @@ class NodeDaemon:
         self.pub = public_b64(self.key)
         self.node_id = node_id_for(self.pub)
         self.grant = load_grant(home, name)
+        self.paired_device_path = home / "paired_device.json"
+        self.paired_device = (json.loads(self.paired_device_path.read_text())
+                              if self.paired_device_path.exists() else None)
+        self.used_approval_nonces: set[str] = set()
         self.owner_token_sha256 = (hashlib.sha256(self.grant.approval_token.encode()).hexdigest()
                                    if self.grant.approval_token else "")
         self.simulated = load_simulated_profile(os.environ.get("MESH_SIM_PROFILE"))
@@ -114,6 +138,7 @@ class NodeDaemon:
                 job.files, sort_keys=True, separators=(",", ":")).encode()).hexdigest(),
             created_at=now, expires_at=now + float(os.environ.get("MESH_APPROVAL_TIMEOUT", "900")),
             token_sha256=hashlib.sha256(self.grant.approval_token.encode()).hexdigest(),
+            approver_device_id=(getattr(self, "paired_device", None) or {}).get("device_id", ""),
         )
         response = await self.http.post(
             f"{self.hub_url}/approvals",
@@ -127,6 +152,11 @@ class NodeDaemon:
             response.raise_for_status()
             current = ApprovalRequest.model_validate(response.json())
             if current.status != "pending":
+                if getattr(self, "paired_device", None):
+                    ok, reason = verify_paired_decision(current, self.paired_device,
+                                                        getattr(self, "used_approval_nonces", set()))
+                    if not ok:
+                        return current.model_copy(update={"status": "denied", "reason": reason})
                 return current
             await asyncio.sleep(interval)
         with contextlib.suppress(httpx.HTTPError):
@@ -146,6 +176,7 @@ class NodeDaemon:
             created_at=now, expires_at=now + float(os.environ.get("MESH_APPROVAL_TIMEOUT", "900")),
             token_sha256=hashlib.sha256(self.grant.approval_token.encode()).hexdigest(),
             kind="coding-task", repo=task.repo, title=task.title, agent=task.agent,
+            approver_device_id=(getattr(self, "paired_device", None) or {}).get("device_id", ""),
         )
         response = await self.http.post(
             f"{self.hub_url}/approvals",
@@ -159,6 +190,11 @@ class NodeDaemon:
             response.raise_for_status()
             current = ApprovalRequest.model_validate(response.json())
             if current.status != "pending":
+                if getattr(self, "paired_device", None):
+                    ok, reason = verify_paired_decision(current, self.paired_device,
+                                                        getattr(self, "used_approval_nonces", set()))
+                    if not ok:
+                        return current.model_copy(update={"status": "denied", "reason": reason})
                 return current
             await asyncio.sleep(interval)
         return approval.model_copy(update={"status": "denied", "reason": "owner approval timed out"})
@@ -233,6 +269,20 @@ class NodeDaemon:
                 await self.register()
                 await self.report_telemetry(self._live_telemetry())
             log.info("reloaded owner grant; coding agents=%s", updated.coding_agents)
+
+    async def _pairing_watch(self) -> None:
+        last = self.paired_device_path.stat().st_mtime_ns if self.paired_device_path.exists() else 0
+        while True:
+            await asyncio.sleep(1)
+            try:
+                current = self.paired_device_path.stat().st_mtime_ns if self.paired_device_path.exists() else 0
+                if current == last:
+                    continue
+                self.paired_device = (json.loads(self.paired_device_path.read_text()) if current else None)
+                last = current
+                log.info("reloaded paired approval device %s", (self.paired_device or {}).get("device_id", "none"))
+            except (OSError, ValueError) as exc:
+                log.warning("paired device reload failed; keeping last valid device: %s", exc)
 
     async def _pause_watch(self) -> None:
         last = self.paused
@@ -317,6 +367,7 @@ class NodeDaemon:
                 on_progress=progress))
         pause_watch = asyncio.create_task(self._pause_watch())
         grant_watch = asyncio.create_task(self._grant_watch())
+        pairing_watch = asyncio.create_task(self._pairing_watch())
         server = uvicorn.Server(uvicorn.Config(build_app(self.card, executor), host="127.0.0.1",
                                                port=self.local_port, log_level="warning"))
         serve = asyncio.create_task(server.serve())
@@ -334,6 +385,7 @@ class NodeDaemon:
         finally:
             pause_watch.cancel()
             grant_watch.cancel()
+            pairing_watch.cancel()
             server.should_exit = True
             await serve
 

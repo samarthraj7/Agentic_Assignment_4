@@ -21,7 +21,7 @@ import httpx
 from cli.mesh import submit
 from coordinator.memory import implausible_claims
 from coordinator.scheduler import choose_node
-from evals import faults, report
+from evals import benchmark, faults, model_routing, report
 from node.daemon import NodeDaemon
 from node.executor import sandbox
 from shared.schemas import JobManifest, TaskProfile, wire_safe
@@ -98,3 +98,21 @@ def test_report_charts_and_cost_are_generated(tmp_path):
     results = {"benchmark": {"summary": {"t": {"single": row, "mesh": row}}}}
     made = report.charts(results, tmp_path)
     assert made and all((tmp_path / f).read_text().startswith("<svg") for f in made)
+
+
+def test_benchmark_has_six_honestly_labelled_workloads():
+    assert len(benchmark.TASKS) == 6
+    assert {"smoke-quadratic", "fashion-mnist-mlp", "synthetic-tabular-logistic",
+            "synthetic-image-patterns", "embedded-text-sentiment", "synthetic-time-series"} \
+        == set(benchmark.TASKS)
+    for name, task in benchmark.TASKS.items():
+        assert len(task["configs"]) >= 4, name
+        assert task["target"] is not None
+
+
+def test_model_routing_reports_unavailable_providers_instead_of_inventing_measurements(monkeypatch):
+    for name in ("GEMINI_API_KEY", "MESH_OLLAMA_ENABLED", "MESH_OLLAMA_MODEL"):
+        monkeypatch.delenv(name, raising=False)
+    result = model_routing.run()
+    assert result["comparison_available"] is False
+    assert result["local"]["measured"] is result["cloud"]["measured"] is False

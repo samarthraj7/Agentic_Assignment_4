@@ -30,6 +30,7 @@ class SweepPlan(BaseModel):
     objective: str = "loss:min"
     search_keys: list[str] = []
     max_rounds: int = Field(default=1, ge=1, le=3)
+    job_seconds_budget: int = Field(default=3600, ge=30, le=86_400)
     rationale: str = Field(default="", max_length=1500)
     source: str = "llm"  # llm | llm-revised | fallback
 
@@ -44,6 +45,8 @@ PLAN_SCHEMA = {
         "objective": {"type": "string", "description": "metric:min or metric:max"},
         "search_keys": {"type": "array", "items": {"type": "string"}},
         "max_rounds": {"type": "integer", "minimum": 1, "maximum": 3},
+        "job_seconds_budget": {"type": "integer", "minimum": 30, "maximum": 86400,
+                               "description": "Maximum reserved container runtime across this sweep"},
         "rationale": {"type": "string"},
     },
     "required": ["configs", "objective", "search_keys", "rationale"],

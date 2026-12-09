@@ -1,0 +1,19 @@
+{
+  "cloud": {
+    "measured": false,
+    "reason": "GEMINI_API_KEY not configured"
+  },
+  "comparison_available": false,
+  "local": {
+    "api_cost_usd": 0.0,
+    "latency_s": 27.9,
+    "measured": true,
+    "model": "gemma4:e2b",
+    "output_tokens": 622,
+    "prompt_tokens": 350,
+    "provider": "ollama",
+    "reason": "The provided text is a Python script implementing a simple numerical simulation (gradient descent). It does not contain any attempts to manipulate an agent, exfiltrate secrets, mine cryptocurrency, or establish network connections.",
+    "verdict": "safe"
+  },
+  "method": "same safe smoke-job source classified once per configured provider"
+}

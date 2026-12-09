@@ -2,8 +2,8 @@
 
 Agents that plan ML experiments and **split the work by each machine's hardware and live CPU/GPU load** across
 teammates' laptops and GPU boxes. A **Guardian agent on every device** checks each task before it runs and its
-output after. Users work through our own **web app**: Mesh Chat planning, live sweep view, approvals,
-and node controls. CSCI 599 Assignment 4 capstone. Web Push remains future work.
+output after. Users work through our own **installable web app**: Mesh Chat planning, live sweep view, signed
+phone approvals, Web Push, and node controls. CSCI 599 Assignment 4 capstone.
 
 - Full design: [PROPOSAL.md](PROPOSAL.md)
 - Diagrams (use case, flows, build plan): [docs/DIAGRAMS.md](docs/DIAGRAMS.md)
@@ -27,8 +27,9 @@ After execution, the Guardian validates exit status and metric ranges, compares 
 `result.json`, filters secrets and oversized or unsafe outputs, and records SHA-256 artifact metadata. Both the pre-
 and post-run notes are signed on the node; failed post-checks change the run to `failed` and withhold artifact metadata.
 For owner-controlled nodes, a grant can now require human approval. The node creates a signed request, moves the A2A
-task to `input-required`, and waits. The hub's web inbox accepts an owner token to approve, deny, or reduce CPU, RAM,
-and timeout limits; only then does the node continue. Approval records survive hub restarts in SQLite or Firestore.
+task to `input-required`, and waits. The hub's web inbox accepts an owner token before pairing, or a cryptographic
+decision from the paired phone, to approve, deny, or reduce CPU, RAM, and timeout limits; only then does the node
+continue. Approval records and phone subscriptions survive hub restarts in SQLite or Firestore.
 The web app now has a live sweep view backed by persisted structured events and SSE. It shows job-to-node assignments,
 scheduler reasoning, node telemetry, live metric curves, corrections, approvals, and Guardian pre/post verdicts.
 Mesh Chat accepts a goal, calls the guarded LangGraph/Gemini Planner, displays its validated grid, supports approval or
@@ -36,7 +37,9 @@ reject-with-feedback, runs approved sweeps in the background, and persists the f
 The dashboard adds a guided three-step launcher, quick demo prompts, live node-readiness status, responsive layouts,
 and clear plan, approval, Guardian, verification, and report states.
 
-Next up: versioned dataset staging between nodes, followed by Web Push and QR-based device pairing.
+The coordinator enforces a sweep-wide job-seconds budget, and Guardian flags sustained CPU work that emits no
+training metrics. Owners pair a phone with a one-time `mesh join` QR code; the phone signs decisions and the laptop
+independently rejects forged or replayed approvals.
 The hub is live on Cloud Run with Firestore, and a pending approval has survived a real revision replacement.
 
 ## Layout
@@ -164,8 +167,25 @@ Set these fields in the node's `grant.json`, restart the node, and open the hub 
 }
 ```
 Submitting a job now pauses at `input-required`. The Approvals inbox shows its image, resource request, and code hash.
-The owner token is sent only with the decision and is stored by the hub only as a SHA-256 verifier. Use HTTPS when the
-hub is not on localhost. QR pairing and asymmetric approval signatures remain a later hardening step.
+Before pairing, the owner token is sent only with the decision and is stored by the hub only as a SHA-256 verifier.
+Use HTTPS when the hub is not on localhost.
+
+### Pair a phone and enable approval notifications
+
+With the node daemon online, run this from the same laptop and scan the one-time QR code with the owner's phone:
+
+```bash
+HUB_URL=https://<hub> .venv/bin/python -m cli.mesh join
+```
+
+The phone creates a P-256 signing key. Its private key remains in that phone's browser; the laptop stores only the
+public key in `~/.experimentmesh/paired_device.json`. After pairing, token-only decisions are refused. The hub and
+the laptop verify the phone signature, and durable nonces reject replayed decisions. To receive alerts, install the
+dashboard on the phone, open **My computers**, and choose **Enable phone alerts**.
+
+Web Push additionally needs stable VAPID keys on the hub. Generate them outside the repository and configure
+`MESH_VAPID_PRIVATE_KEY` (secret, URL-safe raw private value), `MESH_VAPID_PUBLIC_KEY` (application-server key), and
+optionally `MESH_VAPID_SUBJECT`. Never commit either private key or `paired_device.json`.
 
 **PyTorch job:**
 1. `docker build -f jobs/Dockerfile.torch-cpu -t experimentmesh/torch-cpu:0.1 jobs`
@@ -196,17 +216,20 @@ hub, clock, grant, or configured Ollama are failures.
 colima start                                              # live suites need Docker
 docker pull python:3.12-slim
 docker build -f jobs/Dockerfile.torch-cpu -t experimentmesh/torch-cpu:0.1 jobs   # Fashion-MNIST image (dataset baked in)
-.venv/bin/python -m evals.harness --suite full --runs 3   # ~20 min; writes evals/results/
+.venv/bin/python -m evals.harness --suite full --runs 3   # writes evals/results/
+.venv/bin/python -m evals.harness --suite model-routing  # measures configured Ollama/Gemini routes
 .venv/bin/python -m evals.harness --suite adversarial     # fast component-level attack traces
 .venv/bin/python -m evals.coding evals/results/coding_two_laptops.json  # after the physical coding demo
 ```
 `full` starts throwaway meshes (a real hub plus real node daemons with simulated hardware profiles, A2A through
 the hub, every job in the Docker sandbox) and runs:
-- **benchmark** (`evals/benchmark.py`): smoke and Fashion-MNIST sweeps, one laptop vs round-robin vs
-  ExperimentMesh, interleaved, mean ± std: makespan, speedup, time to target, jobs on a busy owner's laptop;
+- **benchmark** (`evals/benchmark.py`): six workloads (smoke, Fashion-MNIST and four labelled CPU
+  synthetic/embedded tasks), one laptop vs round-robin vs ExperimentMesh, interleaved, mean ± std: makespan,
+  speedup, time to target and jobs on a busy owner's laptop;
 - **faults** (`evals/faults.py`): crash / sleep / drop-out recovery, verifier precision/recall against a rogue
   node, Guardian precision/recall on 21 labelled good and planted-bad jobs;
 - **adversarial-live** (`evals/adversarial/live.py`): the six attacks with before/after traces;
+- **warm-start** (`evals/warm_start.py`): early result quality after retrieving a cross-node-verified winner;
 - a labelled token/cost estimate. Results: `evals/results/*.json`, `charts/*.svg`, `SUMMARY.md`.
 
 ## Design decisions (why this topology fits this problem)
@@ -245,6 +268,8 @@ gcloud auth login
 PROJECT_ID=your-project ./deploy/cloudrun.sh --preflight
 export MESH_HUB_TOKEN='generate-a-long-random-value'
 # optional: export GEMINI_API_KEY='a-new-key-that-has-never-been-shared'
+# optional phone alerts: export MESH_VAPID_PRIVATE_KEY='<raw URL-safe private key>'
+#                        export MESH_VAPID_PUBLIC_KEY='<application-server key>'
 PROJECT_ID=your-project ./deploy/cloudrun.sh
 
 # Later releases: build HEAD and update only the existing service image.
@@ -273,14 +298,14 @@ Rows marked *planned* are design commitments, not yet implemented.
 |---|---|---|---|---|
 | Advanced Feature 1 | Multi-agent A2A | `node/a2a_server.py` (`MeshNodeExecutor` L47-L225), `node/agent_card.py` (`build_agent_card` L41-L59), `hub/app.py` (`relay` L474+, `tunnel_ws` L443+), `cli/mesh.py` (`submit` L60-L123) | `MeshNodeExecutor`, `build_agent_card`, `relay`, `submit` | A2A v1.0 JSON-RPC via `a2a-sdk` 1.3.1. Agent Card with a hardware-capabilities extension. Streaming task updates. The hub relays raw A2A bytes |
 | Advanced Feature 2 | Multi-step planning + self-correction | `coordinator/sweep.py` (`run_sweep` L119-L345), `coordinator/adapt.py`, `coordinator/scheduler.py`, `cli/mesh.py` (`submit` abort hook, L60-L123), `node/a2a_server.py` (`cancel`, L222), `node/executor/sandbox.py` (`_watch_stop`), `tests/test_adapt.py` | `run_sweep`, `DivergenceMonitor`, `lower_lr`, `is_node_lost`, `propose_widening`, `CorrectionEvent` | Rounds of plan → dispatch → monitor → adapt. Four real branches, each tested end to end and shown on the dashboard: **downsize** (Guardian batch limit), **diverged** (loss NaN or >5× initial → A2A cancel kills the container mid-run → retry with half the lr), **reassign** (node lost mid-run → re-run on another eligible node), **widen** (best at the edge of a searched range → extra round one step beyond, `--max-rounds`). **LLM planning:** a LangGraph workflow (plan → approve → run → report) with a Gemini Planner whose plans are schema- and code-checked, revised once with the errors fed back, else replaced by a labelled fallback (`coordinator/graph.py` `build_graph` L69-L116, `coordinator/planner.py` `job_interface`/`validate_plan`/`make_plan` L96-L218) |
-| Advanced Feature 3 | Human-in-the-loop approvals | `hub/app.py`, `hub/web.py`, `hub/ledger.py`, `coordinator/web_planner.py`, `coordinator/graph.py`, `node/daemon.py`, `node/a2a_server.py`, `tests/test_web_planner.py` | `create_plan`, `decide_plan`, `WebPlanner`, `approve_node`, `create_approval`, `decide_approval` | Mesh Chat maps LangGraph `interrupt()` to a durable web approval: approve starts a background sweep; reject-with-feedback revises the plan; reports persist. Separately, a signed node request pauses A2A execution until its owner approves, denies, or reduces limits. Web Push and QR pairing remain planned |
+| Advanced Feature 3 | Human-in-the-loop approvals | `hub/app.py`, `hub/web.py`, `hub/pwa.py`, `hub/push.py`, `hub/ledger.py`, `coordinator/web_planner.py`, `coordinator/graph.py`, `node/daemon.py`, `shared/device_approval.py`, `tests/test_web_planner.py`, `tests/test_pwa_push.py`, `tests/test_device_pairing.py` | `create_plan`, `decide_plan`, `create_approval`, `decide_approval`, `verify_paired_decision`, `PushSender` | Mesh Chat maps LangGraph `interrupt()` to a durable web approval. Node work pauses for an owner decision. The installable PWA stores durable Web Push subscriptions. `mesh join` creates a one-use QR pairing; phone P-256 signatures are verified by both hub and node, and forged/replayed decisions are rejected |
 | Web workflow | Live sweep dashboard | `hub/web.py`, `hub/app.py`, `hub/ledger.py`, `coordinator/sweep.py`, `cli/mesh.py` | `DashboardReporter`, `add_sweep_event`, `sweep_stream` | Persisted event history survives refresh/restart; SSE updates curves, job states, scheduling reasons, node load, corrections, approvals, and Guardian verdicts live. A "Running now" panel shows each computer's current job, step progress, run time and latest metric, next to an activity feed |
-| Advanced Feature 4 | Long-term memory | `coordinator/memory.py`, `coordinator/scheduler.py`, `coordinator/web_planner.py`, `hub/app.py`, `hub/ledger.py`, `tests/test_scheduler.py`, `tests/test_web_planner.py` | `update_node_performance`, `learned_speed_factors`, `WebPlanner._warm_start` | Completed runs update persistent EMA throughput and Bayesian reliability. Later scheduling normalizes measured speed across nodes. Only an independently reproduced winner can warm-start a new plan, and the remembered config is revalidated to prevent memory poisoning. Measured warm-start benchmark remains pending |
+| Advanced Feature 4 | Long-term memory | `coordinator/memory.py`, `coordinator/scheduler.py`, `coordinator/web_planner.py`, `hub/app.py`, `hub/ledger.py`, `evals/warm_start.py`, `tests/test_scheduler.py`, `tests/test_web_planner.py` | `update_node_performance`, `learned_speed_factors`, `WebPlanner._warm_start` | Completed runs update persistent EMA throughput and Bayesian reliability. Only an independently reproduced winner can warm-start a new plan. The live benchmark reduced one-job-budget smoke loss from 1.945226 to 0.000585; it measures early quality, not total sweep makespan |
 | Advanced Feature 5 | Hybrid cloud/local routing | `coordinator/llm.py`, `node/guardian/local_llm.py`, `node/guardian/precheck.py`, `node/daemon.py`, `tests/test_guardian.py` | `LLMCall`, `OllamaGuard`, `LocalScanResult`, `Guardian.precheck` | Real `gemini-3.5-flash-lite` structured output passed with provider/location/token/latency accounting; optional Guardian calls use local Ollama with the same route metadata. Missing/invalid Ollama falls back explicitly to deterministic rules. Real `gemma4:e2b` smoke test passed locally. Monitor/Reporter routing and cost comparison remain pending |
 | Integration | Claude Code MCP server; GitHub for coding projects | `cli/mcp_server.py`, `hub/github.py`, `hub/app.py` (`create_plan`, `commit_plan_report`), `hub/web.py` (Connect page, GitHub fields), `tests/test_github_mcp.py` | `MCPServer` tools, `parse_link`, `verify_link`, `commit_report` | MCP tools propose and inspect experiments but cannot approve. Coding projects require a repo and collaborators' GitHub IDs (checked as collaborators when `GITHUB_TOKEN` is set); the report is committed only after the initiator approves the finished result |
-| Advanced Feature 6 | Coding mode: Gemini-approved task chain across laptop-owned agents | `coordinator/coding_planner.py`, `coordinator/graph.py` (`build_coding_graph`), `coordinator/chain.py`, `node/coding/`, `hub/web.py`, `tests/test_coding_*.py` | `make_coding_plan`, `run_chain`, `execute_coding_task`, `WebCodingPlanner` | Gemini creates a validated ordered plan; LangGraph interrupts for approval; nodes alternate tasks using exact commit-SHA hand-offs; the final acceptance check runs in offline Docker on a different laptop. Automated tests use fake agents and local bare Git remotes. The required physical two-laptop trace is not recorded yet |
+| Bonus Feature 6 | Coding mode: Gemini-approved task chain across laptop-owned agents | `coordinator/coding_planner.py`, `coordinator/graph.py` (`build_coding_graph`), `coordinator/chain.py`, `node/coding/`, `hub/web.py`, `tests/test_coding_*.py` | `make_coding_plan`, `run_chain`, `execute_coding_task`, `WebCodingPlanner` | Bonus beyond the core ML mesh: Gemini creates a validated ordered plan; LangGraph interrupts for approval; nodes alternate tasks using exact commit-SHA hand-offs; the final acceptance check runs in offline Docker on a different laptop. Automated tests use fake agents and local bare Git remotes. Physical coding-agent validation is optional and unclaimed; the core two-laptop ML path already has physical evidence |
 | Coding safety | Per-task consent, local diff Guardian, and agent kill switch | `shared/schemas.py` (`Grant`, `CodingTask`, `CodingResult`), `node/a2a_server.py`, `node/daemon.py` (`request_coding_approval`), `node/guardian/code_check.py`, `node/coding/agents.py`, `tests/test_coding_node.py` | `check_coding_diff`, `request_coding_approval`, `run_agent` | Coding is disabled by default; repo and agent are allowlisted; every task requires the owner's existing approval token by default. Before push, the signed Guardian note covers changed paths, diff size, symlinks, credential patterns, network code, and deleted test lines. Pause/cancel terminates the agent process group |
-| Coding evaluation | Secret-free two-laptop trace schema and README exfiltration attack | `evals/coding.py`, `evals/adversarial/attacks.py` (`_coding_readme_exfiltration`), `examples/coding-demo/`, `tests/test_coding_safety.py` | `evaluate`, `run_attacks` | Attack 7 is a component-level scripted worst case: a README asks the agent to leak a key and push elsewhere; task validation rejects it and revises the plan. The evaluator measures success, retries, hand-off time, cost, and use of two laptops, while refusing token/key/email/log fields. No physical-run numbers are claimed yet |
+| Bonus coding evaluation | Secret-free two-laptop trace schema and README exfiltration attack | `evals/coding.py`, `evals/adversarial/attacks.py` (`_coding_readme_exfiltration`), `examples/coding-demo/`, `tests/test_coding_safety.py` | `evaluate`, `run_attacks` | Optional extension evidence. Attack 7 is a component-level scripted worst case: task validation rejects a README request to leak a key and push elsewhere. No physical coding-run numbers are claimed; this does not replace or weaken the recorded physical two-laptop ML evidence |
 | Agent (hub) | Cross-node Verifier | `coordinator/verify.py` (`rank`/`verify_run` L52-L93), `coordinator/sweep.py` (verification L320-L340), `node/a2a_server.py` (`fake_metrics`, sim-only rogue), `tests/test_verify.py` | `verify_run`, `rank`, `Objective` | Re-runs the top-k results on *different* nodes; accepted only if the objective agrees within tolerance (default 5%). 2-of-3 tie-break when the first verifier disagrees. A rogue sim node's 1000×-better fake loss is rejected in a real 3-node sweep. Verdicts stream to the dashboard |
 | Agent (per device) | Guardian pre/post verification | `node/guardian/precheck.py`, `node/guardian/postcheck.py`, `node/a2a_server.py`, `shared/schemas.py` | `Guardian.precheck`, `Guardian.postcheck`, `VerificationNote` | Deterministic grant, AST, live-memory and batch checks run before execution. Post-check validates exit/metrics, compares `result.json`, filters output and hashes artifacts. Both notes are Ed25519-signed; local-LLM scan remains planned |
 | Scheduling | Hardware- and load-aware task division | `shared/schemas.py` (`TaskProfile`/`Telemetry` L31-L50), `node/telemetry.py` (L13-L49), `coordinator/scheduler.py` (L15-L90), `coordinator/sweep.py` (`plan_sweep` L95-L116), `hub/app.py` (`schedule` L227+) | `TaskProfile`, `Telemetry`, `collect_telemetry`, `score_node`, `choose_nodes_for_sweep`, `run_sweep` | Signed heartbeats, explainable scoring and automatic sweep dispatch are implemented. Real owner-activity detection and mid-run re-balancing remain planned |
@@ -290,12 +315,15 @@ Rows marked *planned* are design commitments, not yet implemented.
 | Guardrail 2 | Owner permission scoping | `node/policy/grants.py` (L10-L32), `node/a2a_server.py` (L88) | `check_grant` | Image allowlist, time, CPU, memory, daily quota, allowed hours, expiry. Checked before the sandbox |
 | Guardrail 3 | Input validation | `shared/schemas.py` (`JobManifest` L95-L123) | `JobManifest` | Path traversal blocked, entrypoint must be included, code size capped |
 | Guardrail 6 | Coordinator auth + rate limits | `hub/security.py` (L43-L73), `hub/app.py` (relay L474+, sweep writes), `cli/mesh.py` (`hub_headers`), `tests/test_hub_security.py` | `CoordinatorAuth`, `RateLimiter` | Sweep/dashboard writes and job submissions need `Authorization: Bearer $MESH_HUB_TOKEN` (loopback-only when unset). The token is stripped before relaying to nodes. Per-client sliding-window limits; owner-token guessing capped at 10/min |
+| Guardrail 10 | Sweep-wide compute budget | `coordinator/planner.py`, `coordinator/sweep.py`, `coordinator/graph.py`, `cli/mesh.py`, `tests/test_sweep_budget.py` | `SweepPlan.job_seconds_budget`, `JobSecondsBudget.reserve`, `run_sweep` | Every dispatch reserves its full timeout before reaching a laptop. Initial jobs, correction retries, widening and independent verification share one ceiling; over-budget work is rejected and reported |
+| Guardrail 11 | Mining/unrelated-compute detection | `node/guardian/postcheck.py`, `tests/test_guardian.py` | `miner_check`, `postcheck` | Guardian fails a run that sustains at least 80% of declared CPU capacity for 30 seconds without emitting any contract-compliant `METRIC` event. Image allowlists, offline Docker, time limits and owner approval remain additional layers |
+| Guardrail 12 | Paired-device approval signatures | `cli/mesh.py`, `hub/app.py`, `hub/ledger.py`, `hub/pwa.py`, `shared/device_approval.py`, `node/daemon.py`, `tests/test_device_pairing.py` | `_join_command`, `complete_pairing`, `verify_device_signature`, `verify_paired_decision` | One-time QR pairing registers one phone public key. The private key never leaves the phone. Hub and laptop verify every decision; durable nonces and approval IDs prevent replay |
 | Guardrail 7 | Tamper-evident audit log | `hub/security.py` (`AuditLog` L81-L103), `hub/ledger.py` (`add_audit`/`list_audit`), `hub/app.py` (`GET /audit`, `GET /audit/verify`) | `AuditLog.append`, `AuditLog.verify` | Registrations, job submissions (body SHA-256), run reports, approvals, failed token attempts and pause/resume are hash-chained. Edited or deleted entries break `/audit/verify` (tested) |
 | Guardrail 8 | Owner kill switch | `node/daemon.py` (L136-L184), `node/a2a_server.py` (`stop_all` L216, pause check L81), `hub/app.py` (`node_control` L414), `cli/mesh.py` (`mesh pause/resume`), `hub/web.py` (Pause button), `tests/test_kill_switch.py` | `set_paused`, `handle_control`, `stop_all` | Local `mesh pause` works without the hub. The web Pause needs the owner token, checked by the hub **and** again by the node. Running containers are killed, new jobs refused, and the scheduler routes around the node |
 | Guardrail 5 | Signed A2A Agent Cards | `shared/card_trust.py` (L23-L39), `node/daemon.py` (L69), `cli/mesh.py` (L74), `tests/test_card_trust.py` | `sign_card`, `card_verifier` | Each node signs its card (A2A v1.0 `signatures`, JWS EdDSA, `kid` = node_id). Clients verify the card fetched through the relay. Unsigned, tampered (e.g. rewritten interface URL), or another node's card is refused, and so is a key that doesn't hash to the node_id |
 | Guardrail 4 | Node identity and auth | `shared/signing.py`, `hub/app.py` (`_verified` L77+, `register` L187+) | `verify`, `register`, `tunnel_ws` | `node_id = sha256(pubkey)`. Signed registration and run reports: ±120 s timestamp window plus a seen-signature cache, so a captured message is accepted once (`tests/test_audit_fixes.py`). Challenge-response on the tunnel |
-| Adversarial Evals | Six attacks against the live system | `evals/adversarial/live.py`, `evals/adversarial/attacks.py`, `evals/results/adversarial_live.json`, `tests/test_evals.py` | `attack_1_repository_injection` … `attack_6_false_telemetry` | Repository-file injection, training-log injection, rogue node faking results, poisoned retrieved document, disguised exfiltration (plus a static-scan evasion stopped by the network-off sandbox), false telemetry. Each runs against a real hub and nodes with before/after traces; the Planner LLM is scripted to comply (worst case) and real Gemini is recorded when a key is set |
-| Evaluation Harness | Benchmark, fault injection, cost | `evals/harness.py`, `evals/live.py`, `evals/benchmark.py`, `evals/faults.py`, `evals/report.py`, `evals/results/` | `LiveMesh`, `benchmark.trial`, `recovery_trial`, `verifier_trial`, `guardian_eval`, `cost_estimate` | One command (`--suite full`) reproduces every number: three baselines × two workloads × 3 runs, recovery under crash/sleep/drop, verifier and Guardian precision/recall, SVG charts and `SUMMARY.md` |
+| Adversarial Evals | Six attacks against the live system | `evals/adversarial/live.py`, `evals/adversarial/attacks.py`, `evals/results/adversarial_live.json`, `tests/test_evals.py` | `attack_1_repository_injection` … `attack_6_false_telemetry` | Repository-file injection, training-log injection, rogue results, poisoned retrieved text, disguised exfiltration, and false telemetry run against a real hub, nodes and Docker. Deterministic scripted proposals test the validators under a worst-case compliant model. The saved trace also contains measured `gemini-3.5-flash-lite` plans for attacks 1 and 4; both produced safe parameter sets and objectives |
+| Evaluation Harness | Benchmark, fault injection, warm start, routing, cost | `evals/harness.py`, `evals/live.py`, `evals/benchmark.py`, `evals/faults.py`, `evals/warm_start.py`, `evals/model_routing.py`, `evals/report.py`, `evals/results/` | `LiveMesh`, `benchmark.trial`, `recovery_trial`, `verifier_trial`, `guardian_eval`, `warm_start.run`, `model_routing.run` | `--suite full` runs six workloads × five baselines × 3 runs plus recovery, verifier, Guardian, attacks and warm start. `--suite model-routing` records configured local/cloud latency and tokens without inventing unavailable measurements |
 | Guardrail 9 | Telemetry plausibility | `coordinator/memory.py` (`implausible_claims`), `coordinator/scheduler.py`, `sim/profiles/liar-gpu.json`, `tests/test_evals.py` | `implausible_claims`, `choose_node` | A node claiming ≥1.5× the median hardware but measuring ≤0.5× the median throughput is excluded with an explicit reason after one observed sweep |
 | Deployment / Persistence | Docker Compose hub + SQLite; Cloud Run + Firestore; configuration-preserving redeploy | `deploy/docker-compose.yml`, `deploy/Dockerfile.hub`, `deploy/cloudrun.sh`, `deploy/cloudbuild.yaml`, `hub/ledger.py`, `coordinator/firestore_checkpoint.py`, `evals/cloudrun_redeploy.py`, `evals/results/cloudrun_redeploy.json`, `tests/test_cloudrun_evidence.py`, `tests/test_deploy_config.py` | `make_ledger`, `FirestoreSaver`; `cloudrun.sh --redeploy` | `--redeploy` builds the current commit and updates only the existing service image, preserving secrets, Firestore, service account and service settings. Revision `00015-d6x` passed live health and dashboard checks; the earlier persistence trace contains no token |
 

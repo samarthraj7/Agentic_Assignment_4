@@ -2,6 +2,8 @@
 
 APP_HTML = r"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#090909"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/pwa-icon.svg">
 <title>ExperimentMesh</title>
 <style>
 :root{--bg:#090909;--surface:#111313;--surface-raised:#151818;--sunken:#141414;--line:#2a2a2a;--line-strong:#3a3d3d;
@@ -656,6 +658,8 @@ function renderComputers(){$('#my-computers').innerHTML=nodes.length?nodes.map(n
     <input name="max_jobs_per_day" type="number" min="1" value="${esc(g.max_jobs_per_day??'')}" placeholder="Jobs per day" aria-label="Jobs per day for ${esc(n.name)}"></div>
    <div class="row between" style="margin-top:10px"><button type="button" data-action="save-limits" data-id="${esc(n.node_id)}">Save limits</button>
     <button type="button" class="${t.paused?'':'danger'}" data-action="${t.paused?'resume':'pause'}" data-id="${esc(n.node_id)}">${t.paused?'Resume':'Pause (kill switch)'}</button></div>
+   <div class="row between" style="margin-top:10px"><span class="hint">Install this site on your phone and receive approval alerts.</span>
+    <button type="button" data-action="subscribe-push" data-id="${esc(n.node_id)}">Enable phone alerts</button></div>
    <p class="hint" style="margin-top:8px">Audit: ${ev.map(e=>`${esc(e.action)} #${esc(e.seq)}`).join(' · ')||'no events yet'} · chain ${auditState.ok?'verified':'needs attention'}</p></div></div>`}).join('')
   :'<div class="card empty">No computers connected. See Connect to add one.</div>'}
 function renderApprovals(){const pending=approvals.filter(a=>a.status==='pending'&&!(a.expires_at&&a.expires_at*1000<Date.now())),cnt=$('#approval-count');cnt.hidden=!pending.length;cnt.textContent=pending.length;
@@ -689,11 +693,34 @@ async function nodeControl(id,action,extra){const t=prompt(`Owner token to ${act
 function saveLimits(id){const card=document.querySelector(`[data-node-limits="${CSS.escape(id)}"]`),limits={};
   for(const k of ['max_cpus','max_mem_gb','max_job_seconds','max_jobs_per_day']){const v=card.querySelector(`[name="${k}"]`).value;if(v)limits[k]=Number(v)}
   nodeControl(id,'update-limits',{limits})}
-async function decideJob(id,decision){const t=prompt('Owner approval token');if(!t)return;
+const b64url=buffer=>btoa(String.fromCharCode(...new Uint8Array(buffer))).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+async function signedPhoneDecision(approval,decision,limits){
+  const raw=localStorage.getItem(`mesh-device-${approval.node_id}`);if(!raw)throw new Error('This approval requires the phone paired to this computer. Scan a new mesh join QR code on this phone.');
+  const device=JSON.parse(raw);if(device.device_id!==approval.approver_device_id)throw new Error('This phone is not the device paired to this computer.');
+  const signed_decision={approval_id:approval.approval_id,device_id:device.device_id,decision,issued_at:Date.now()/1000,
+    limits,nonce:crypto.randomUUID().replaceAll('-',''),reason:decision==='denied'?'Denied by paired owner':'Approved by paired owner'};
+  const key=await crypto.subtle.importKey('jwk',device.private_jwk,{name:'ECDSA',namedCurve:'P-256'},false,['sign']);
+  const signature=await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},key,new TextEncoder().encode(JSON.stringify(signed_decision)));
+  return{signed_decision,device_signature:b64url(signature)} }
+async function decideJob(id,decision){const approval=approvals.find(a=>a.approval_id===id);
   const card=document.querySelector(`[data-id="${CSS.escape(id)}"]`),limits={};
   for(const k of ['cpus','mem_gb','timeout_s']){const v=card.querySelector(`[name="${k}"]`).value;if(v)limits[k]=Number(v)}
-  try{await json(`/approvals/${encodeURIComponent(id)}/decision`,{method:'POST',headers:{'content-type':'application/json'},
-    body:JSON.stringify({decision,token:t,limits,reason:decision==='denied'?'Denied by owner':'Approved by owner'})});await refresh()}catch(e){alert(e.message)}}
+  try{let body;if(approval?.approver_device_id)body=await signedPhoneDecision(approval,decision,limits);else{
+      const token=prompt('Owner approval token');if(!token)return;body={decision,token,limits,reason:decision==='denied'?'Denied by owner':'Approved by owner'}}
+    await json(`/approvals/${encodeURIComponent(id)}/decision`,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify(body)});await refresh()
+  }catch(e){alert(e.message)}}
+function vapidBytes(value){const pad='='.repeat((4-value.length%4)%4),raw=atob((value+pad).replace(/-/g,'+').replace(/_/g,'/'));
+  return Uint8Array.from([...raw].map(c=>c.charCodeAt(0)))}
+async function subscribePush(id){
+  if(!('serviceWorker'in navigator)||!('PushManager'in window)){alert('Push notifications are not supported in this browser. Install the site on a recent phone browser.');return}
+  const token=prompt('Owner approval token');if(!token)return;
+  try{const config=await json('/push/config');if(!config.available)throw new Error('Phone alerts are not configured on this hub yet.');
+    const permission=await Notification.requestPermission();if(permission!=='granted')throw new Error('Notification permission was not granted.');
+    const reg=await navigator.serviceWorker.ready;let subscription=await reg.pushManager.getSubscription();
+    if(!subscription)subscription=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:vapidBytes(config.public_key)});
+    await json('/push/subscriptions',{method:'POST',headers:{'content-type':'application/json'},
+      body:JSON.stringify({node_id:id,token,subscription:subscription.toJSON()})});alert('Phone approval alerts are enabled for this computer.')
+  }catch(e){alert(`Could not enable alerts: ${e.message}`)}}
 
 document.addEventListener('click',e=>{const el=e.target.closest('[data-action],[data-prompt],[data-project],[data-sweep]');if(!el)return;
   if(el.dataset.prompt){$('#plan-goal').value=el.dataset.prompt.replace('{w}',$('#plan-job').value==='fashion_mnist'?'Fashion-MNIST':'the quick system test');$('#plan-goal').focus();return}
@@ -705,7 +732,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-action],[
    'ob-use':()=>{ob.laptops[Number(el.dataset.i)].name=el.dataset.name;renderOnboard()},
    'create-plan':createPlan,'new-experiment':newExperiment,approve:()=>decidePlan(true),revise:()=>decidePlan(false),
    commit:()=>commitReport(id),'open-plan':()=>{location.hash=`plan=${id}`},'save-limits':()=>saveLimits(id),pause:()=>nodeControl(id,'pause'),
-   resume:()=>nodeControl(id,'resume'),'approve-job':()=>decideJob(id,'approved'),'deny-job':()=>decideJob(id,'denied'),
+   resume:()=>nodeControl(id,'resume'),'subscribe-push':()=>subscribePush(id),'approve-job':()=>decideJob(id,'approved'),'deny-job':()=>decideJob(id,'denied'),
    copy:()=>navigator.clipboard?.writeText(el.parentElement.innerText.replace(/\s*Copy$/,''))}[el.dataset.action]||(()=>{}))()});
 
 
@@ -758,6 +785,7 @@ function renderOnboard(){if($('#onboard').hidden||$('[data-ob="connect"]').hidde
 document.addEventListener('change',e=>{const i=e.target.dataset?.obName;if(i===undefined)return;
   ob.laptops[i].name=cleanName(e.target.value);e.target.blur();renderOnboard()});
 async function init(){document.querySelectorAll('.hub-url').forEach(s=>s.textContent=location.origin);
+  if('serviceWorker'in navigator)navigator.serviceWorker.register('/service-worker.js').catch(()=>{});
   document.querySelectorAll('[data-cmd]').forEach(c=>c.insertAdjacentHTML('beforeend','<button type="button" data-action="copy">Copy</button>'));
   $('#hub-token').value=sessionStorage.getItem('mesh-token')||'';
   try{plannerMode=(await json('/health')).planner||'gemini'}catch{}

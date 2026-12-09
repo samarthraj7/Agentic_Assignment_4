@@ -124,7 +124,8 @@ def sweep_runner(hub: str, verify_top_k: int = 1) -> Runner:
         from coordinator.verify import Objective
         outcome = await run_sweep(job, plan.configs, plan.task_profile, hub, objective=Objective.parse(plan.objective),
                                   verify_top_k=verify_top_k, max_rounds=plan.max_rounds,
-                                  search_keys=plan.search_keys or None)
+                                  search_keys=plan.search_keys or None,
+                                  job_seconds_budget=plan.job_seconds_budget)
         return outcome.model_dump()
     return run
 

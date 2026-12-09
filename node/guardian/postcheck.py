@@ -20,6 +20,8 @@ SECRET_PATTERNS = (
     re.compile(r"(?i)\b(?:api[_-]?key|password|secret|token)\b\s*[:=]\s*['\"]?[^\s,'\"]{8,}"),
 )
 BOUNDED_METRICS = ("accuracy", "acc", "precision", "recall", "f1", "auc")
+MIN_MINER_SAMPLE_SECONDS = 30.0
+MIN_MINER_CPU_FRACTION = 0.80
 
 
 @dataclass(frozen=True)
@@ -51,6 +53,20 @@ def _metric_check(result: RunResult) -> tuple[bool, str]:
             if "loss" in normalized and value < 0:
                 return False, f"step {event.step} metric {name}={value:g} is negative"
     return True, f"{sum(len(event.metrics) for event in result.metrics)} metric values are finite and in range"
+
+
+def miner_check(result: RunResult) -> tuple[bool, str]:
+    """Flag sustained compute that never emits the training contract's METRIC lines."""
+    usage = result.resource_usage
+    if result.metrics:
+        return True, f"{len(result.metrics)} METRIC event(s) observed"
+    if usage is None or result.duration_s < MIN_MINER_SAMPLE_SECONDS:
+        return True, "run too short or resource measurements unavailable for behavioral mining check"
+    capacity = max(0.1, result.duration_s * usage.cpu_limit)
+    fraction = usage.cpu_seconds / capacity
+    safe = fraction < MIN_MINER_CPU_FRACTION
+    detail = f"no METRIC events; sustained CPU fraction {fraction:.1%}"
+    return safe, detail if safe else detail + " resembles unrelated compute or mining"
 
 
 def _walk_outputs(root: Path) -> tuple[list[Path], int, str | None]:
@@ -134,6 +150,9 @@ def postcheck(node_id: str, result: RunResult, output_dir: Path) -> PostcheckOut
         resource_detail = (f"peak memory {usage.peak_memory_gb:g}/{usage.memory_limit_gb:g} GB; "
                            f"CPU time {usage.cpu_seconds:g}/{cpu_budget:.2f}s budget")
     checks.append(GuardianCheck(name="resource-use", passed=resource_ok, detail=resource_detail))
+
+    miner_ok, miner_detail = miner_check(result)
+    checks.append(GuardianCheck(name="miner-behavior", passed=miner_ok, detail=miner_detail))
 
     log_bytes = len(result.log_tail.encode("utf-8"))
     log_size_ok = log_bytes <= MAX_LOG_BYTES

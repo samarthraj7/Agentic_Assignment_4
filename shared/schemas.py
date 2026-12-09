@@ -326,6 +326,9 @@ class ApprovalRequest(BaseModel):
     repo: str = ""
     title: str = ""
     agent: Literal["claude-code", "codex"] | None = None
+    approver_device_id: str = ""
+    signed_decision: dict = Field(default_factory=dict)
+    device_signature: str = ""
 
     def public_dump(self) -> dict:
         return self.model_dump(exclude={"token_sha256"})

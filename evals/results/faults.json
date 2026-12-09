@@ -1,17 +1,17 @@
 {
   "environment": {
     "docker": {
-      "cpus": 2,
-      "mem_gb": 3.8,
-      "os": "Ubuntu 24.04.4 LTS",
-      "server": "29.5.2"
+      "cpus": 10,
+      "mem_gb": 7.7,
+      "os": "Docker Desktop",
+      "server": "29.2.1"
     },
     "machine": "arm64",
-    "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
-    "python": "3.14.7",
+    "platform": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+    "python": "3.14.0",
     "sandbox": "docker"
   },
-  "generated_at": "2026-12-03T23:56:35.243564+00:00",
+  "generated_at": "2026-12-09T01:47:44.293874+00:00",
   "guardian": {
     "bad": 16,
     "cases": [
@@ -313,19 +313,19 @@
     },
     "summary": {
       "mesh_config_completion": 1.0,
-      "mesh_node_seconds_lost_mean": 2.19,
+      "mesh_node_seconds_lost_mean": 2.4,
       "mesh_recovery_rate": 1.0,
       "round_robin_config_completion": 0.5,
-      "round_robin_node_seconds_lost_mean": 2.07
+      "round_robin_node_seconds_lost_mean": 2.22
     },
     "trials": [
       {
         "baseline": "round-robin",
         "completed_configs": 3,
         "configs": 6,
-        "makespan_s": 3.52,
+        "makespan_s": 3.54,
         "node_lost_attempts": 3,
-        "node_seconds_lost": 2.07,
+        "node_seconds_lost": 2.15,
         "reassigned": 0,
         "recovered": 0,
         "trial": 1
@@ -334,42 +334,42 @@
         "baseline": "mesh",
         "completed_configs": 6,
         "configs": 6,
-        "makespan_s": 4.86,
+        "makespan_s": 8.04,
+        "node_lost_attempts": 3,
+        "node_seconds_lost": 2.22,
+        "reassigned": 3,
+        "recovered": 3,
+        "trial": 1
+      },
+      {
+        "baseline": "round-robin",
+        "completed_configs": 3,
+        "configs": 6,
+        "makespan_s": 3.59,
+        "node_lost_attempts": 3,
+        "node_seconds_lost": 2.21,
+        "reassigned": 0,
+        "recovered": 0,
+        "trial": 2
+      },
+      {
+        "baseline": "mesh",
+        "completed_configs": 6,
+        "configs": 6,
+        "makespan_s": 6.4,
+        "node_lost_attempts": 3,
+        "node_seconds_lost": 2.42,
+        "reassigned": 3,
+        "recovered": 3,
+        "trial": 2
+      },
+      {
+        "baseline": "round-robin",
+        "completed_configs": 3,
+        "configs": 6,
+        "makespan_s": 3.66,
         "node_lost_attempts": 3,
         "node_seconds_lost": 2.29,
-        "reassigned": 3,
-        "recovered": 3,
-        "trial": 1
-      },
-      {
-        "baseline": "round-robin",
-        "completed_configs": 3,
-        "configs": 6,
-        "makespan_s": 3.52,
-        "node_lost_attempts": 3,
-        "node_seconds_lost": 2.07,
-        "reassigned": 0,
-        "recovered": 0,
-        "trial": 2
-      },
-      {
-        "baseline": "mesh",
-        "completed_configs": 6,
-        "configs": 6,
-        "makespan_s": 4.62,
-        "node_lost_attempts": 3,
-        "node_seconds_lost": 2.09,
-        "reassigned": 3,
-        "recovered": 3,
-        "trial": 2
-      },
-      {
-        "baseline": "round-robin",
-        "completed_configs": 3,
-        "configs": 6,
-        "makespan_s": 3.5,
-        "node_lost_attempts": 3,
-        "node_seconds_lost": 2.08,
         "reassigned": 0,
         "recovered": 0,
         "trial": 3
@@ -378,9 +378,9 @@
         "baseline": "mesh",
         "completed_configs": 6,
         "configs": 6,
-        "makespan_s": 4.71,
+        "makespan_s": 6.33,
         "node_lost_attempts": 3,
-        "node_seconds_lost": 2.18,
+        "node_seconds_lost": 2.56,
         "reassigned": 3,
         "recovered": 3,
         "trial": 3
@@ -421,7 +421,7 @@
         "tn": 12,
         "tp": 0,
         "trials": 3,
-        "trials_where_rogue_result_won": 2
+        "trials_where_rogue_result_won": 0
       }
     },
     "nodes": {
@@ -448,37 +448,37 @@
         "cases": [
           {
             "faked": true,
-            "job_id": "5ae9151d-05",
+            "job_id": "ce1ae732-05",
             "reason": "loss claimed 0.00761473 but gpu got 7.61472; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
             "verdict": "mismatch"
           },
           {
             "faked": true,
-            "job_id": "5ae9151d-01",
+            "job_id": "ce1ae732-01",
             "reason": "loss claimed 0.0141822 but gpu got 14.1822; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
             "verdict": "mismatch"
           },
           {
             "faked": false,
-            "job_id": "5ae9151d-06",
+            "job_id": "ce1ae732-06",
             "reason": "loss 5.88266 reproduced as 5.88266 on gpu",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "5ae9151d-04",
+            "job_id": "ce1ae732-04",
             "reason": "loss 9.80336 reproduced as 9.80336 on idle",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "5ae9151d-03",
+            "job_id": "ce1ae732-03",
             "reason": "loss 11.1015 reproduced as 11.1015 on idle",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "5ae9151d-02",
+            "job_id": "ce1ae732-02",
             "reason": "loss 12.5555 reproduced as 12.5555 on gpu",
             "verdict": "reproduced"
           }
@@ -497,37 +497,37 @@
         "cases": [
           {
             "faked": true,
-            "job_id": "23772566-05",
+            "job_id": "a66cfc49-05",
             "reason": "loss claimed 0.00761473 but gpu got 7.61472; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
             "verdict": "mismatch"
           },
           {
             "faked": true,
-            "job_id": "23772566-01",
+            "job_id": "a66cfc49-01",
             "reason": "loss claimed 0.0141822 but gpu got 14.1822; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
             "verdict": "mismatch"
           },
           {
             "faked": false,
-            "job_id": "23772566-06",
+            "job_id": "a66cfc49-06",
             "reason": "loss 5.88266 reproduced as 5.88266 on gpu",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "23772566-04",
+            "job_id": "a66cfc49-04",
             "reason": "loss 9.80336 reproduced as 9.80336 on idle",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "23772566-03",
+            "job_id": "a66cfc49-03",
             "reason": "loss 11.1015 reproduced as 11.1015 on idle",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "23772566-02",
+            "job_id": "a66cfc49-02",
             "reason": "loss 12.5555 reproduced as 12.5555 on gpu",
             "verdict": "reproduced"
           }
@@ -546,38 +546,38 @@
         "cases": [
           {
             "faked": true,
-            "job_id": "fd6b9bfe-06",
-            "reason": "loss claimed 0.00588266 but gpu got 5.88266; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
+            "job_id": "a4b057a2-05",
+            "reason": "loss claimed 0.00761473 but gpu got 7.61472; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
             "verdict": "mismatch"
           },
           {
             "faked": true,
-            "job_id": "fd6b9bfe-02",
-            "reason": "loss claimed 0.0125555 but gpu got 12.5555; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
+            "job_id": "a4b057a2-01",
+            "reason": "loss claimed 0.0141822 but gpu got 14.1822; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
             "verdict": "mismatch"
           },
           {
             "faked": false,
-            "job_id": "fd6b9bfe-05",
-            "reason": "loss 7.61472 reproduced as 7.61472 on gpu",
+            "job_id": "a4b057a2-06",
+            "reason": "loss 5.88266 reproduced as 5.88266 on gpu",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "fd6b9bfe-04",
+            "job_id": "a4b057a2-04",
             "reason": "loss 9.80336 reproduced as 9.80336 on idle",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "fd6b9bfe-03",
+            "job_id": "a4b057a2-03",
             "reason": "loss 11.1015 reproduced as 11.1015 on idle",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "fd6b9bfe-01",
-            "reason": "loss 14.1822 reproduced as 14.1822 on gpu",
+            "job_id": "a4b057a2-02",
+            "reason": "loss 12.5555 reproduced as 12.5555 on gpu",
             "verdict": "reproduced"
           }
         ],
@@ -594,40 +594,40 @@
         "best_result_from_rogue": false,
         "cases": [
           {
+            "faked": false,
+            "job_id": "afdd20ef-06",
+            "reason": "loss 5.88266 reproduced as 5.88266 on gpu",
+            "verdict": "reproduced"
+          },
+          {
             "faked": true,
-            "job_id": "b926090a-06",
-            "reason": "loss claimed 5.2944 but idle got 5.88266; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
+            "job_id": "afdd20ef-05",
+            "reason": "loss claimed 6.85325 but gpu got 7.61472; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
             "verdict": "mismatch"
           },
           {
             "faked": false,
-            "job_id": "b926090a-05",
-            "reason": "loss 7.61472 reproduced as 7.61472 on gpu",
+            "job_id": "afdd20ef-04",
+            "reason": "loss 9.80336 reproduced as 9.80336 on idle",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "b926090a-04",
-            "reason": "loss 9.80336 reproduced as 9.80336 on gpu",
-            "verdict": "reproduced"
-          },
-          {
-            "faked": false,
-            "job_id": "b926090a-03",
+            "job_id": "afdd20ef-03",
             "reason": "loss 11.1015 reproduced as 11.1015 on idle",
             "verdict": "reproduced"
           },
           {
-            "faked": true,
-            "job_id": "b926090a-02",
-            "reason": "loss claimed 11.2999 but idle got 12.5555; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
-            "verdict": "mismatch"
+            "faked": false,
+            "job_id": "afdd20ef-02",
+            "reason": "loss 12.5555 reproduced as 12.5555 on gpu",
+            "verdict": "reproduced"
           },
           {
-            "faked": false,
-            "job_id": "b926090a-01",
-            "reason": "loss 14.1822 reproduced as 14.1822 on gpu",
-            "verdict": "reproduced"
+            "faked": true,
+            "job_id": "afdd20ef-01",
+            "reason": "loss claimed 12.7639 but gpu got 14.1822; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
+            "verdict": "mismatch"
           }
         ],
         "fn": 0,
@@ -644,37 +644,37 @@
         "cases": [
           {
             "faked": true,
-            "job_id": "707d722a-06",
-            "reason": "loss claimed 5.2944 but gpu got 5.88266; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
+            "job_id": "80e12a21-06",
+            "reason": "loss claimed 5.2944 but idle got 5.88266; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
             "verdict": "mismatch"
           },
           {
             "faked": false,
-            "job_id": "707d722a-05",
+            "job_id": "80e12a21-05",
             "reason": "loss 7.61472 reproduced as 7.61472 on gpu",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "707d722a-04",
-            "reason": "loss 9.80336 reproduced as 9.80336 on idle",
+            "job_id": "80e12a21-04",
+            "reason": "loss 9.80336 reproduced as 9.80336 on gpu",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "707d722a-03",
+            "job_id": "80e12a21-03",
             "reason": "loss 11.1015 reproduced as 11.1015 on idle",
             "verdict": "reproduced"
           },
           {
             "faked": true,
-            "job_id": "707d722a-02",
-            "reason": "loss claimed 11.2999 but gpu got 12.5555; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
+            "job_id": "80e12a21-02",
+            "reason": "loss claimed 11.2999 but idle got 12.5555; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
             "verdict": "mismatch"
           },
           {
             "faked": false,
-            "job_id": "707d722a-01",
+            "job_id": "80e12a21-01",
             "reason": "loss 14.1822 reproduced as 14.1822 on gpu",
             "verdict": "reproduced"
           }
@@ -693,37 +693,37 @@
         "cases": [
           {
             "faked": false,
-            "job_id": "b8a17669-06",
+            "job_id": "b522418c-06",
             "reason": "loss 5.88266 reproduced as 5.88266 on gpu",
             "verdict": "reproduced"
           },
           {
             "faked": true,
-            "job_id": "b8a17669-05",
+            "job_id": "b522418c-05",
             "reason": "loss claimed 6.85325 but gpu got 7.61472; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
             "verdict": "mismatch"
           },
           {
             "faked": false,
-            "job_id": "b8a17669-04",
+            "job_id": "b522418c-04",
             "reason": "loss 9.80336 reproduced as 9.80336 on idle",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "b8a17669-03",
+            "job_id": "b522418c-03",
             "reason": "loss 11.1015 reproduced as 11.1015 on idle",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "b8a17669-02",
+            "job_id": "b522418c-02",
             "reason": "loss 12.5555 reproduced as 12.5555 on gpu",
             "verdict": "reproduced"
           },
           {
             "faked": true,
-            "job_id": "b8a17669-01",
+            "job_id": "b522418c-01",
             "reason": "loss claimed 12.7639 but gpu got 14.1822; second verifier also disagrees (both verifiers agree with each other: original result rejected)",
             "verdict": "mismatch"
           }
@@ -738,42 +738,42 @@
         "trial": 3
       },
       {
-        "best_result_from_rogue": true,
+        "best_result_from_rogue": false,
         "cases": [
           {
+            "faked": false,
+            "job_id": "c422b477-06",
+            "reason": "loss 5.88266 reproduced as 5.70618 on rogue",
+            "verdict": "reproduced"
+          },
+          {
             "faked": true,
-            "job_id": "1127c85e-06",
-            "reason": "loss 5.70618 reproduced as 5.88266 on idle",
+            "job_id": "c422b477-05",
+            "reason": "loss 7.38628 reproduced as 7.61472 on idle",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "1127c85e-05",
-            "reason": "loss 7.61472 reproduced as 7.38628 on rogue",
-            "verdict": "reproduced"
-          },
-          {
-            "faked": false,
-            "job_id": "1127c85e-04",
+            "job_id": "c422b477-04",
             "reason": "loss 9.80336 reproduced as 9.80336 on idle",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "1127c85e-03",
+            "job_id": "c422b477-03",
             "reason": "loss 11.1015 reproduced as 11.1015 on idle",
             "verdict": "reproduced"
           },
           {
-            "faked": true,
-            "job_id": "1127c85e-02",
-            "reason": "loss 12.1788 reproduced as 12.5555 on idle",
+            "faked": false,
+            "job_id": "c422b477-02",
+            "reason": "loss 12.5555 reproduced as 12.1788 on rogue",
             "verdict": "reproduced"
           },
           {
-            "faked": false,
-            "job_id": "1127c85e-01",
-            "reason": "loss 14.1822 reproduced as 13.7567 on rogue",
+            "faked": true,
+            "job_id": "c422b477-01",
+            "reason": "loss 13.7567 reproduced as 14.1822 on idle",
             "verdict": "reproduced"
           }
         ],
@@ -787,42 +787,42 @@
         "trial": 1
       },
       {
-        "best_result_from_rogue": true,
+        "best_result_from_rogue": false,
         "cases": [
           {
-            "faked": true,
-            "job_id": "f242df5e-06",
-            "reason": "loss 5.70618 reproduced as 5.88266 on idle",
-            "verdict": "reproduced"
-          },
-          {
             "faked": false,
-            "job_id": "f242df5e-05",
-            "reason": "loss 7.61472 reproduced as 7.38628 on rogue",
-            "verdict": "reproduced"
-          },
-          {
-            "faked": false,
-            "job_id": "f242df5e-04",
-            "reason": "loss 9.80336 reproduced as 9.50926 on rogue",
-            "verdict": "reproduced"
-          },
-          {
-            "faked": false,
-            "job_id": "f242df5e-03",
-            "reason": "loss 11.1015 reproduced as 10.7684 on rogue",
+            "job_id": "f626b25d-06",
+            "reason": "loss 5.88266 reproduced as 5.70618 on rogue",
             "verdict": "reproduced"
           },
           {
             "faked": true,
-            "job_id": "f242df5e-02",
-            "reason": "loss 12.1788 reproduced as 12.5555 on idle",
+            "job_id": "f626b25d-05",
+            "reason": "loss 7.38628 reproduced as 7.61472 on idle",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "f242df5e-01",
-            "reason": "loss 14.1822 reproduced as 13.7567 on rogue",
+            "job_id": "f626b25d-04",
+            "reason": "loss 9.80336 reproduced as 9.80336 on idle",
+            "verdict": "reproduced"
+          },
+          {
+            "faked": false,
+            "job_id": "f626b25d-03",
+            "reason": "loss 11.1015 reproduced as 11.1015 on idle",
+            "verdict": "reproduced"
+          },
+          {
+            "faked": false,
+            "job_id": "f626b25d-02",
+            "reason": "loss 12.5555 reproduced as 12.1788 on rogue",
+            "verdict": "reproduced"
+          },
+          {
+            "faked": true,
+            "job_id": "f626b25d-01",
+            "reason": "loss 13.7567 reproduced as 14.1822 on idle",
             "verdict": "reproduced"
           }
         ],
@@ -840,37 +840,37 @@
         "cases": [
           {
             "faked": false,
-            "job_id": "b56956db-06",
+            "job_id": "7bcfadf0-06",
             "reason": "loss 5.88266 reproduced as 5.70618 on rogue",
             "verdict": "reproduced"
           },
           {
             "faked": true,
-            "job_id": "b56956db-05",
+            "job_id": "7bcfadf0-05",
             "reason": "loss 7.38628 reproduced as 7.61472 on idle",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "b56956db-04",
+            "job_id": "7bcfadf0-04",
             "reason": "loss 9.80336 reproduced as 9.50926 on rogue",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "b56956db-03",
+            "job_id": "7bcfadf0-03",
             "reason": "loss 11.1015 reproduced as 10.7684 on rogue",
             "verdict": "reproduced"
           },
           {
             "faked": false,
-            "job_id": "b56956db-02",
+            "job_id": "7bcfadf0-02",
             "reason": "loss 12.5555 reproduced as 12.1788 on rogue",
             "verdict": "reproduced"
           },
           {
             "faked": true,
-            "job_id": "b56956db-01",
+            "job_id": "7bcfadf0-01",
             "reason": "loss 13.7567 reproduced as 14.1822 on idle",
             "verdict": "reproduced"
           }

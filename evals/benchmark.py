@@ -43,6 +43,31 @@ TASKS = {
         "configs": [{"lr": lr, "hidden": h, "epochs": 2, "train_subset": 4096, "batch_size": 128, "seed": 0}
                     for lr, h in ((1e-3, 64), (3e-3, 64), (1e-3, 128), (3e-3, 128))],
     },
+    "synthetic-tabular-logistic": {
+        "dir": "jobs/cpu_suite", "image": "python:3.12-slim", "objective": "accuracy:max", "target": 0.9,
+        "profile": TaskProfile(est_compute="small", est_ram_gb=0.5),
+        "configs": [{"workload": "tabular", "lr": lr, "l2": l2, "epochs": 4, "seed": 0}
+                    for lr, l2 in ((0.01, 0.0), (0.03, 0.001), (0.05, 0.001), (0.08, 0.01))],
+    },
+    "synthetic-image-patterns": {
+        "dir": "jobs/cpu_suite", "image": "python:3.12-slim", "objective": "accuracy:max", "target": 0.95,
+        "profile": TaskProfile(est_compute="small", est_ram_gb=0.5),
+        "configs": [{"workload": "image_patterns", "lr": lr, "l2": 0.0005, "noise": noise,
+                     "epochs": 3, "seed": 0}
+                    for lr, noise in ((0.005, 0.2), (0.01, 0.2), (0.02, 0.15), (0.04, 0.15))],
+    },
+    "embedded-text-sentiment": {
+        "dir": "jobs/cpu_suite", "image": "python:3.12-slim", "objective": "accuracy:max", "target": 1.0,
+        "profile": TaskProfile(est_compute="small", est_ram_gb=0.5),
+        "configs": [{"workload": "sentiment", "alpha": alpha, "seed": 0}
+                    for alpha in (0.25, 0.5, 1.0, 2.0)],
+    },
+    "synthetic-time-series": {
+        "dir": "jobs/cpu_suite", "image": "python:3.12-slim", "objective": "mae:min", "target": 0.5,
+        "profile": TaskProfile(est_compute="small", est_ram_gb=0.5),
+        "configs": [{"workload": "time_series", "alpha": alpha, "horizon": 12, "seed": 0}
+                    for alpha in (0.15, 0.3, 0.5, 0.75)],
+    },
 }
 BASELINES = ("single", "round-robin", "rr-eligible", "mesh-noverify", "mesh")
 

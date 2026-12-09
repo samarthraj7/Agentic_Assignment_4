@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from node.guardian.precheck import Guardian
+from node.guardian.postcheck import miner_check
 from node.guardian.local_llm import LocalScanResult, OllamaGuard
 from node.telemetry import load_simulated_profile
 from shared.schemas import JobManifest, MetricEvent, ResourceUsage, RunResult
@@ -121,6 +122,22 @@ def test_guardian_postcheck_compares_actual_and_declared_resources(tmp_path):
     outcome = _guardian().postcheck(_result(duration_s=1, resource_usage=usage), tmp_path)
     check = next(c for c in outcome.note.checks if c.name == "resource-use")
     assert not check.passed and outcome.note.verdict == "fail"
+
+
+def test_sustained_cpu_without_metrics_is_flagged_as_miner_behavior():
+    result = RunResult(job_id="miner", node_id="n", status="completed", exit_code=0,
+                       duration_s=60, metrics=[], resource_usage=ResourceUsage(
+                           peak_memory_gb=0.1, cpu_seconds=58, memory_limit_gb=1, cpu_limit=1))
+    ok, detail = miner_check(result)
+    assert not ok and "resembles unrelated compute or mining" in detail
+
+
+def test_metric_emitting_cpu_job_is_not_flagged_as_miner_behavior():
+    result = RunResult(job_id="train", node_id="n", status="completed", exit_code=0,
+                       duration_s=60, metrics=[MetricEvent(step=1, metrics={"loss": 1.0})],
+                       resource_usage=ResourceUsage(
+                           peak_memory_gb=0.1, cpu_seconds=58, memory_limit_gb=1, cpu_limit=1))
+    assert miner_check(result)[0]
 
 
 def test_guardian_postcheck_rejects_nan_and_mismatched_artifact(tmp_path):

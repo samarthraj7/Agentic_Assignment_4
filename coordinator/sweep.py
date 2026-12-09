@@ -49,6 +49,23 @@ class CorrectionEvent(BaseModel):
     corrected_params: dict[str, float | int | str | bool]
 
 
+class JobSecondsBudget:
+    """Conservative sweep-wide ceiling that reserves each dispatch's full timeout."""
+    def __init__(self, limit: int | None):
+        self.limit = limit
+        self.reserved = 0
+        self._lock = asyncio.Lock()
+
+    async def reserve(self, seconds: int) -> bool:
+        if self.limit is None:
+            return True
+        async with self._lock:
+            if self.reserved + seconds > self.limit:
+                return False
+            self.reserved += seconds
+            return True
+
+
 def _json_safe(value):
     if isinstance(value, float) and not math.isfinite(value):
         return None
@@ -119,7 +136,8 @@ def plan_sweep(sweep_id: str, configs: list[dict], task: TaskProfile,
 async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfile,
                     hub: str, on_event: EventFn = print, objective: Objective | None = None,
                     verify_top_k: int = 1, rel_tol: float = 0.05, max_rounds: int = 1,
-                    divergence_factor: float = 5.0, search_keys: list[str] | None = None) -> SweepOutcome:
+                    divergence_factor: float = 5.0, search_keys: list[str] | None = None,
+                    job_seconds_budget: int | None = 3600) -> SweepOutcome:
     """Plan → dispatch → monitor/adapt → (widen and repeat) → cross-node verify.
 
     Self-correction branches, each recorded as a CorrectionEvent and shown on the dashboard:
@@ -135,6 +153,7 @@ async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfil
     nodes = await _get_nodes(hub)
     assignments = plan_sweep(sweep_id, configs, task, nodes)
     reporter = DashboardReporter(hub, sweep_id)
+    budget = JobSecondsBudget(job_seconds_budget)
     await reporter.save({
         "sweep_id": sweep_id, "status": "running", "task_profile": task.model_dump(),
         "assignments": [assignment.model_dump() for assignment in assignments],
@@ -151,6 +170,13 @@ async def run_sweep(base_job: JobManifest, configs: list[dict], task: TaskProfil
     monitor_on = objective.mode == "min"  # divergence = a minimised metric blowing up
 
     async def send_attempt(job: JobManifest, assignment: SweepAssignment, monitor: bool = False) -> RunResult:
+        if not await budget.reserve(job.timeout_s):
+            result = RunResult(job_id=job.job_id, node_id=assignment.node_id or "", status="rejected",
+                               reason=(f"sweep job-seconds budget exhausted: reserving {job.timeout_s}s would "
+                                       f"exceed {budget.limit}s (already reserved {budget.reserved}s)"))
+            await reporter.event({"type": "result", "job_id": job.job_id,
+                                  "node_id": assignment.node_id or "", "run": result.model_dump()})
+            return result
         params_by_job[job.job_id] = job.params
         watch = DivergenceMonitor(objective.metric, divergence_factor) if monitor and monitor_on else None
         load = {"reason": None}

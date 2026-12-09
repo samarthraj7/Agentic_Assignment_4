@@ -40,7 +40,7 @@ class WebPlanner:
         if not self.job_root.exists():
             return []
         return sorted(path.name for path in self.job_root.iterdir()
-                      if path.is_dir() and (path / "train.py").is_file())
+                      if path.name in JOB_IMAGES and path.is_dir() and (path / "train.py").is_file())
 
     def use_local_hub(self, port: int) -> None:
         """Without HUB_URL, approved sweeps call this hub over loopback on the port it is actually serving."""
