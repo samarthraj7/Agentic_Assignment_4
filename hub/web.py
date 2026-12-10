@@ -171,7 +171,7 @@ background:linear-gradient(145deg,var(--accent-strong),var(--accent));box-shadow
 .jobcard.run{border-left-color:var(--accent)}.jobcard.ok{border-left-color:var(--ok)}.jobcard.bad{border-left-color:var(--bad)}.jobcard.wait{border-left-color:var(--warn)}
 .jobcard strong{font-size:13px;font-weight:500}.jobcard .sub{font-size:12px;color:var(--muted)}
 .split{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.split .status{font-size:12px}
-.laptop-body .cmd{padding-right:70px}
+.cmd{padding-right:70px}
 @media(max-width:560px){.laptop-body{padding-left:16px}.ob-count{gap:10px}}
 .key-dialog{border:1px solid var(--line-strong);border-radius:var(--radius);background:var(--surface);color:var(--text);
 padding:22px;width:min(440px,calc(100vw - 32px))}.key-dialog::backdrop{background:rgba(0,0,0,.6);backdrop-filter:blur(3px)}
@@ -215,6 +215,8 @@ background:var(--accent-soft);margin-bottom:10px;font-size:13px}.agent-now[hidde
         <output id="ob-count" aria-live="polite">2</output>
         <button type="button" data-action="ob-plus" aria-label="More laptops">+</button></div>
       <div id="ob-laptops"></div>
+      <p class="hint" style="margin-top:18px">Need your owner token, the kill switch, coding agents or phone approvals?
+        <a href="#help" data-action="ob-help">See all commands</a>.</p>
       <div class="ob-foot"><span id="ob-status" class="hint" aria-live="polite"></span>
         <div class="row"><button class="link" type="button" data-action="ob-skip">Skip</button>
           <button class="primary" type="button" data-action="ob-done" id="ob-done" disabled>Continue to the experiment →</button></div></div>
@@ -235,6 +237,7 @@ background:var(--accent-soft);margin-bottom:10px;font-size:13px}.agent-now[hidde
   <a href="#reports" data-nav="reports">Reports</a>
   <a href="#connect" data-nav="connect">Connect</a>
   <a href="#setup">Setup guide</a>
+  <a href="#help" data-nav="help">Commands</a>
   <div class="nav-title">Past experiments</div>
   <div id="sweep-list"></div>
 </nav>
@@ -331,6 +334,65 @@ background:var(--accent-soft);margin-bottom:10px;font-size:13px}.agent-now[hidde
 <section class="view stack" data-view="reports" hidden>
   <div class="page-head"><div><h1>Reports</h1><p>Finished experiments. Coding projects can commit their report to GitHub after you approve it.</p></div></div>
   <div class="stack" id="reports-list"></div>
+</section>
+
+<section class="view stack" data-view="help" hidden>
+  <div class="page-head"><div><h1>Commands</h1><p>Everything a new teammate needs, in order. Run these in a terminal on your own laptop.</p></div></div>
+  <div class="card"><div class="card-head"><h2>1 · Set up a laptop</h2></div><div class="card-body">
+    <p class="hint">Get the code, install it, start Docker, check the laptop, then connect it. Keep the last terminal open while you work.</p>
+    <div class="cmd" data-cmd>git clone https://github.com/samarthraj7/Agentic_Assignment_4.git &amp;&amp; cd Agentic_Assignment_4</div>
+    <div class="cmd" data-cmd>python3 -m venv .venv &amp;&amp; .venv/bin/pip install -e .</div>
+    <div class="cmd" data-cmd>colima start</div>
+    <div class="cmd" data-cmd>HUB_URL=<span class="hub-url"></span> .venv/bin/python -m cli.mesh doctor</div>
+    <div class="cmd" data-cmd>HUB_URL=<span class="hub-url"></span> NODE_NAME=your-name .venv/bin/python -m node.daemon</div>
+    <p class="hint">On Windows or Linux use Docker Desktop instead of <code>colima start</code>. Run only one node per laptop.</p>
+  </div></div>
+  <div class="card"><div class="card-head"><h2>2 · The team access key</h2></div><div class="card-body">
+    <p>Starting or approving experiments on this hub needs the team's access key. It is never shown on this page: ask the person who
+      deployed the hub to send it to you privately. Paste it into the <strong>Access key</strong> box when the page asks, or save it once on your laptop
+      for terminal commands (replace the placeholder, then run the second line in each new terminal):</p>
+    <div class="cmd" data-cmd>mkdir -p ~/.experimentmesh &amp;&amp; umask 077 &amp;&amp; printf 'HUB_URL=%s\nMESH_HUB_TOKEN=%s\n' <span class="hub-url"></span> 'PASTE-THE-KEY-HERE' &gt; ~/.experimentmesh/hub.env</div>
+    <div class="cmd" data-cmd>set -a; . ~/.experimentmesh/hub.env; set +a</div>
+  </div></div>
+  <div class="card"><div class="card-head"><h2>3 · Your owner token (stop, approve and limit work on your laptop)</h2></div><div class="card-body">
+    <p class="hint">Each laptop has its own owner token in <code>~/.experimentmesh/grant.json</code>. Only you know it. The site asks for it when you
+      approve or deny a job, pause or resume your laptop, or change its limits. Create one (if you have none), then restart your node:</p>
+    <div class="cmd" data-cmd>python3 -c "import json,os,secrets;p=os.path.expanduser('~/.experimentmesh/grant.json');g=json.load(open(p));g['approval_token']=g.get('approval_token') or secrets.token_urlsafe(24);json.dump(g,open(p,'w'),indent=2);os.chmod(p,0o600);print('owner token ready')"</div>
+    <p class="hint">Copy it to the clipboard without showing it on screen (Mac; on Linux pipe to <code>xclip -selection clipboard</code>):</p>
+    <div class="cmd" data-cmd>python3 -c "import json,os;print(json.load(open(os.path.expanduser('~/.experimentmesh/grant.json')))['approval_token'],end='')" | pbcopy</div>
+  </div></div>
+  <div class="card"><div class="card-head"><h2>4 · Stop work on your laptop</h2></div><div class="card-body">
+    <p class="hint">The kill switch stops every running job and coding agent on this laptop and refuses new ones. It works even without the hub.</p>
+    <div class="cmd" data-cmd>.venv/bin/python -m cli.mesh pause</div>
+    <div class="cmd" data-cmd>.venv/bin/python -m cli.mesh resume</div>
+    <p class="hint">To stop a whole experiment for everyone, open it and press <strong>Stop experiment</strong>. To disconnect your laptop, press
+      <strong>Ctrl-C</strong> in the node's terminal.</p>
+  </div></div>
+  <div class="card"><div class="card-head"><h2>5 · Coding agents (Claude Code or Codex)</h2></div><div class="card-body">
+    <p class="hint">Sign in to the agent and to GitHub, check them, then allow the agent to work on one repository.</p>
+    <div class="cmd" data-cmd>claude auth login</div>
+    <div class="cmd" data-cmd>codex login</div>
+    <div class="cmd" data-cmd>gh auth login</div>
+    <div class="cmd" data-cmd>.venv/bin/python -m cli.mesh agent check</div>
+    <div class="cmd" data-cmd>.venv/bin/python -m cli.mesh agent connect claude-code --repo owner/name</div>
+    <div class="cmd" data-cmd>.venv/bin/python -m cli.mesh agent test claude-code</div>
+    <div class="cmd" data-cmd>.venv/bin/python -m cli.mesh agent disconnect claude-code</div>
+    <div class="cmd" data-cmd>docker build -f jobs/Dockerfile.pytest -t experimentmesh/pytest:0.1 jobs</div>
+    <p class="hint">Use <code>codex</code> instead of <code>claude-code</code> on a laptop that runs Codex. The last line builds the image the
+      final check uses for Python projects (once per laptop).</p>
+  </div></div>
+  <div class="card"><div class="card-head"><h2>6 · Phone approvals</h2></div><div class="card-body">
+    <p class="hint">Pair your phone so that only it can approve jobs on your laptop. Scan the code the command prints.</p>
+    <div class="cmd" data-cmd>.venv/bin/python -m cli.mesh join</div>
+  </div></div>
+  <div class="card"><div class="card-head"><h2>7 · Everyday commands</h2></div><div class="card-body">
+    <p class="hint">Load the access key first (section 2). See connected laptops and recent jobs, or update to the latest version:</p>
+    <div class="cmd" data-cmd>.venv/bin/python -m cli.mesh nodes</div>
+    <div class="cmd" data-cmd>.venv/bin/python -m cli.mesh runs</div>
+    <div class="cmd" data-cmd>git pull &amp;&amp; .venv/bin/pip install -e .</div>
+    <p class="hint">After updating, restart your node (Ctrl-C, then the last command in section 1). To let Claude Code start experiments for you,
+      see <a href="#connect">Connect</a>.</p>
+  </div></div>
 </section>
 
 <section class="view stack" data-view="connect" hidden>
@@ -726,7 +788,7 @@ document.addEventListener('click',e=>{const el=e.target.closest('[data-action],[
   if(el.dataset.prompt){$('#plan-goal').value=el.dataset.prompt.replace('{w}',$('#plan-job').value==='fashion_mnist'?'Fashion-MNIST':'the quick system test');$('#plan-goal').focus();return}
   if(el.dataset.project)return setProject(el.dataset.project);
   if(el.dataset.sweep){location.hash='experiments';return selectSweep(el.dataset.sweep)}
-  const id=el.dataset.id;({'stop-run':stopRun,'ob-start':()=>obShow('connect'),'ob-skip':obClose,'ob-done':obClose,
+  const id=el.dataset.id;({'ob-help':()=>{$('#onboard').hidden=true;store.set(OB_KEY,'1')},'stop-run':stopRun,'ob-start':()=>obShow('connect'),'ob-skip':obClose,'ob-done':obClose,
 'ob-minus':()=>obSetCount(ob.count-1),'ob-plus':()=>obSetCount(ob.count+1),
    'ob-open':()=>{ob.open=Number(el.dataset.i);renderOnboard()},
    'ob-use':()=>{ob.laptops[Number(el.dataset.i)].name=el.dataset.name;renderOnboard()},

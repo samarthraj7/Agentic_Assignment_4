@@ -90,3 +90,13 @@ def test_running_coding_view_shows_live_agent_activity_and_a_stop_button():
                  "cancelled:'Stopped'"):
         assert text in APP_HTML
     assert "a.expires_at*1000<Date.now()" in APP_HTML  # expired approvals are not shown as pending
+
+
+def test_commands_page_lists_new_user_commands_but_never_the_hub_key():
+    for text in ('data-view="help"', 'href="#help" data-nav="help">Commands', "cli.mesh pause", "cli.mesh resume",
+                 "approval_token", "cli.mesh agent connect", "cli.mesh join", "cli.mesh doctor", "PASTE-THE-KEY-HERE",
+                 "See all commands"):
+        assert text in APP_HTML
+    import re
+    # The team access key is a 64-hex secret: the public page must never contain one.
+    assert not re.search(r"\b[0-9a-f]{64}\b", APP_HTML)
