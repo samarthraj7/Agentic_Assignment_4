@@ -1,0 +1,146 @@
+{
+  "scenario": "/Users/samarth_raj/Agentic_Assignment_4/sim/scenarios/resilience.yaml",
+  "generated_at": "2026-12-10T08:45:22.330446+00:00",
+  "environment": {
+    "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "python": "3.14.7",
+    "sandbox": "docker",
+    "docker": {
+      "cpus": 2,
+      "mem_gb": 3.8,
+      "server": "29.5.2",
+      "os": "Ubuntu 24.04.4 LTS"
+    }
+  },
+  "metrics": {
+    "completed_jobs": 8,
+    "failed_jobs": 5,
+    "recovered_jobs": 5,
+    "duration_s": 5.19,
+    "configurations": 8
+  },
+  "checks": [
+    {
+      "check": "behaviour slow",
+      "pass": true,
+      "detail": "slow-node: observed"
+    },
+    {
+      "check": "behaviour sleeps-at-40%",
+      "pass": true,
+      "detail": "sleeping-node: observed"
+    },
+    {
+      "check": "behaviour crash",
+      "pass": true,
+      "detail": "crash-node: observed"
+    },
+    {
+      "check": "behaviour offline-then-back",
+      "pass": true,
+      "detail": "reconnecting-node: observed"
+    },
+    {
+      "check": "metric completed_jobs",
+      "pass": true,
+      "detail": "8"
+    },
+    {
+      "check": "metric failed_jobs",
+      "pass": true,
+      "detail": "5"
+    },
+    {
+      "check": "metric recovered_jobs",
+      "pass": true,
+      "detail": "5"
+    },
+    {
+      "check": "metric duration_s",
+      "pass": true,
+      "detail": "5.19"
+    },
+    {
+      "check": "every configuration finished",
+      "pass": true,
+      "detail": "8/8"
+    }
+  ],
+  "pass": true,
+  "per_node": {
+    "slow-node": [
+      {
+        "job_id": "45f7641c-01-m1",
+        "status": "completed",
+        "reason": ""
+      },
+      {
+        "job_id": "45f7641c-03",
+        "status": "completed",
+        "reason": ""
+      }
+    ],
+    "sleeping-node": [
+      {
+        "job_id": "45f7641c-04",
+        "status": "failed",
+        "reason": "node lost: simulated sleep at 40% progress"
+      }
+    ],
+    "crash-node": [
+      {
+        "job_id": "45f7641c-02",
+        "status": "failed",
+        "reason": "node lost: simulated crash"
+      },
+      {
+        "job_id": "45f7641c-06",
+        "status": "failed",
+        "reason": "node lost: simulated crash"
+      },
+      {
+        "job_id": "45f7641c-08",
+        "status": "failed",
+        "reason": "node lost: simulated crash"
+      }
+    ],
+    "reconnecting-node": [
+      {
+        "job_id": "45f7641c-01",
+        "status": "failed",
+        "reason": "node lost: simulated offline-then-back"
+      },
+      {
+        "job_id": "45f7641c-02-m1",
+        "status": "completed",
+        "reason": ""
+      },
+      {
+        "job_id": "45f7641c-04-m1",
+        "status": "completed",
+        "reason": ""
+      },
+      {
+        "job_id": "45f7641c-05",
+        "status": "completed",
+        "reason": ""
+      },
+      {
+        "job_id": "45f7641c-06-m1",
+        "status": "completed",
+        "reason": ""
+      },
+      {
+        "job_id": "45f7641c-07",
+        "status": "completed",
+        "reason": ""
+      },
+      {
+        "job_id": "45f7641c-08-m1",
+        "status": "completed",
+        "reason": ""
+      }
+    ]
+  }
+}

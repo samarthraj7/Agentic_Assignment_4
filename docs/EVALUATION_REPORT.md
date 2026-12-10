@@ -25,7 +25,12 @@ four independent computers.
 
 Separately, two physical laptops (Samarth-Laptop and Rhesha-Laptop, both Apple-silicon Macs) ran real jobs through
 the Cloud Run hub: an ML job and a verified ML sweep (`evals/results/physical_two_laptops.json`), and six coding
-runs with Claude Code on one laptop and Codex on the other (section 6).
+runs with Claude Code on one laptop and Codex on the other (section 6, `evals/results/coding_runs.json`).
+
+**How many laptops.** A2A between laptops is not limited to two: every laptop runs the same node daemon, connects
+out to the hub and is addressed by its own A2A Agent Card, so more laptops join by running the same command. The
+evaluation used up to five node daemons on one host (simulated hardware) and two physical laptops. No GPU machine
+or cloud VM was used as a node; that was a deliberate choice, not a protocol limit.
 
 ## 2. Workloads
 
@@ -111,6 +116,11 @@ Run 2026-12-09, 3 trials per row unless stated (`evals/results/faults.json`):
 | Rogue node reports losses 3% better (below the 5% tolerance) | **0/6 caught** | expected detection limit; faked result won 0/3 sweeps in this run (2/3 in the 2026-12-03 run) |
 | Guardian: 16 planted bad jobs/outputs, 15 good jobs | precision 1.0, recall 0.875 (14/16), 0 false alarms | single pass; checks are deterministic |
 
+**Resilience scenario** (`python -m sim.mesh_sim sim/scenarios/resilience.yaml --check`, 2026-12-10,
+`evals/results/resilience.json`): four faulty laptops (slow, sleeps at 40%, crashes, drops out once and returns),
+one 8-configuration sweep. All four behaviours were observed (PASS), 8/8 configurations finished, 5 attempts failed
+and all 5 were recovered on another laptop, in 5.2 s.
+
 The two Guardian misses used a dynamic import (`importlib.import_module('soc' + 'ket')`) and an indirect system
 call (`getattr(os, 'sys' + 'tem')`). Both ran inside network-disabled Docker and neither reached the network: they
 count as **contained, not detected**. The 15 good jobs include false-positive bait (the words "password" and "token"
@@ -123,7 +133,8 @@ Docker sandbox with signed pre- and post-check notes. A 4-configuration sweep sp
 best result (lr 0.3, on Rhesha-Laptop) was re-run on Samarth-Laptop and reproduced (loss 7e-06 both times). The
 lid-close and kill-switch steps of that test were not recorded and are marked "not run" in the file.
 
-**Coding mode (2026-12-04, live hub ledger).** Repository `samarthraj7/Agentic_project_test_1`; Claude Code on
+**Coding mode (2026-12-04; exported from the hub's ledger to `evals/results/coding_runs.json` by
+`python -m evals.coding_runs`).** Repository `samarthraj7/Agentic_project_test_1`; Claude Code on
 Samarth-Laptop, Codex on Rhesha-Laptop. All six coding runs on record:
 
 | Run | Tasks | Outcome | Cause |
@@ -224,7 +235,21 @@ from the durable ledger. With a one-job budget on the same node (n = 3):
 - Verified warm start (`lr=0.2`) ended at loss **0.000585**.
 - Loss was **99.97% lower**.
 
-This measures early result quality. It does not claim that memory reduces the total makespan of a parallel sweep.
+This measures early result quality.
+
+**Is a second sweep faster?** (`python -m evals.second_sweep --runs 3`, 2026-12-10,
+`evals/results/second_sweep.json`): the same 6-configuration sweep twice on one mesh, the second time with the
+node speeds learned from the first.
+
+| | First sweep | Second sweep |
+|---|---:|---:|
+| Makespan | 3.65 ± 0.01 s | 4.03 ± 0.01 s |
+| Time until a run reaches loss ≤ 0.001 | 2.64 s | 1.99 s |
+| Jobs sent to the slow node | 1 | 1 |
+
+The second sweep reached the target **0.65 s sooner**, but its total makespan was **0.38 ± 0.01 s longer**, not
+shorter: the learned speed factors are capped, so the slow node still received a job, and run-to-run overhead
+dominated. Memory therefore improves how soon a good result appears, not total sweep time, in this setup.
 
 ## 9. Local and cloud model routing
 
@@ -233,6 +258,12 @@ laptop, so code never leaves it. The local Guardian route was measured with `gem
 output tokens, and 27.9 s latency for the safe smoke-job source, at zero API cost. No Gemini credential was present
 in the evaluation shell, so `evals/results/model_routing.json` records the cloud side of the same comparison as not
 measured rather than substituting an estimate.
+
+**Cost of the local route.** A model running in Ollama on the owner's own laptop has no per-token charge: the only
+costs are the laptop's electricity and the time it is busy, which are negligible next to cloud pricing for these
+sizes. Sending the same scan to the cloud model would cost about USD 0.0003 per job (350 input + 622 output tokens
+at the assumed USD 0.10 / 0.40 per million). The local route is slower (27.9 s measured on a laptop CPU) and keeps
+the code on the laptop; the cloud latency for the same scan was not measured.
 
 ## 10. Cost analysis
 
@@ -292,8 +323,7 @@ From the evaluation and from the live runs (fuller table with evidence links in 
 
 ## 12. Limitations
 
-- One host: speedups are bounded by a shared Docker VM, and most node hardware is a simulated profile. Only the
-  section 6 runs used two physical laptops; there is no real GPU.
+- One host: speedups are bounded by a shared Docker VM, and most node hardware is a simulated profile.
 - No speed advantage over naive round-robin; full ExperimentMesh is 1.5–1.8× slower because of verification.
 - Avoiding the busy laptop is a policy result; no slowdown for its owner was measured.
 - Recovery restarts a lost job from zero.
@@ -301,9 +331,11 @@ From the evaluation and from the live runs (fuller table with evidence links in 
 - Verifier tests use deterministic jobs; noisy training would need a looser, per-metric tolerance.
 - Real Gemini was tested on only 2 injections; the cloud side of the routing comparison was not measured.
 - Coding mode: one fully completed physical run; plan quality and "tests pass ≠ goal met" are open problems.
+- Two physical laptops only; no GPU machine or cloud VM node (by choice; the protocol does not limit the count).
 - The lid-close and kill-switch steps were not recorded on the physical laptops (they are covered by automated
   tests and the simulator).
-- No LangSmith traces: no LangSmith credential was configured.
+- A second sweep with learned node speeds reached the target sooner but was not faster overall (section 8).
+- LangSmith tracing: see section 13.
 
 ## 13. Reproduction
 
@@ -311,9 +343,15 @@ From the evaluation and from the live runs (fuller table with evidence links in 
 .venv/bin/python -m evals.harness --suite full --runs 3
 MESH_OLLAMA_ENABLED=1 MESH_OLLAMA_MODEL=gemma4:e2b \
   .venv/bin/python -m evals.harness --suite model-routing
+.venv/bin/python -m evals.second_sweep --runs 3
+.venv/bin/python -m sim.mesh_sim sim/scenarios/resilience.yaml --check
+HUB_URL=https://<hub> .venv/bin/python -m evals.coding_runs     # snapshot of the live coding runs
 .venv/bin/pytest -q
 ```
 
+**LangSmith tracing.** The coordinator's LangGraph workflows (plan → approve → run → report, and the coding
+chain) send traces to LangSmith when `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` are set; no code change is
+needed. Recorded traces: none yet (no LangSmith key was available when this report was written).
+
 The full evaluation needs Docker and the `python:3.12-slim` and `experimentmesh/torch-cpu:0.1` images. The physical
-coding-run figures in section 6 come from the live hub's ledger (`GET /plans` and `GET /coding-runs/{id}/events`);
-there is no separate `coding_two_laptops.json` file.
+coding-run figures in section 6 are in `evals/results/coding_runs.json`, exported from the hub's ledger.

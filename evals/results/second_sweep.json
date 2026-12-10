@@ -1,0 +1,96 @@
+{
+  "generated_at": "2026-12-10T08:46:07.449977+00:00",
+  "environment": {
+    "platform": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+    "machine": "arm64",
+    "python": "3.14.7",
+    "sandbox": "docker",
+    "docker": {
+      "cpus": 2,
+      "mem_gb": 3.8,
+      "server": "29.5.2",
+      "os": "Ubuntu 24.04.4 LTS"
+    }
+  },
+  "runs": 3,
+  "method": "same 6-config sweep twice on one fresh mesh per repetition; sweep 2 uses throughput learned from sweep 1 (hub-measured); no verification re-run in either",
+  "trials": [
+    {
+      "first": {
+        "makespan_s": 3.646,
+        "time_to_target_s": 2.636,
+        "jobs_on_slow_node": 1
+      },
+      "second": {
+        "makespan_s": 4.016,
+        "time_to_target_s": 1.993,
+        "jobs_on_slow_node": 1
+      }
+    },
+    {
+      "first": {
+        "makespan_s": 3.642,
+        "time_to_target_s": 2.605,
+        "jobs_on_slow_node": 1
+      },
+      "second": {
+        "makespan_s": 4.022,
+        "time_to_target_s": 1.985,
+        "jobs_on_slow_node": 1
+      }
+    },
+    {
+      "first": {
+        "makespan_s": 3.658,
+        "time_to_target_s": 2.689,
+        "jobs_on_slow_node": 1
+      },
+      "second": {
+        "makespan_s": 4.043,
+        "time_to_target_s": 1.989,
+        "jobs_on_slow_node": 1
+      }
+    }
+  ],
+  "summary": {
+    "first": {
+      "makespan_s": {
+        "mean": 3.649,
+        "std": 0.008,
+        "n": 3
+      },
+      "time_to_target_s": {
+        "mean": 2.643,
+        "std": 0.042,
+        "n": 3
+      },
+      "jobs_on_slow_node": {
+        "mean": 1,
+        "std": 0.0,
+        "n": 3
+      }
+    },
+    "second": {
+      "makespan_s": {
+        "mean": 4.027,
+        "std": 0.014,
+        "n": 3
+      },
+      "time_to_target_s": {
+        "mean": 1.989,
+        "std": 0.004,
+        "n": 3
+      },
+      "jobs_on_slow_node": {
+        "mean": 1,
+        "std": 0.0,
+        "n": 3
+      }
+    }
+  },
+  "second_minus_first_makespan_s": {
+    "mean": 0.378,
+    "std": 0.008,
+    "n": 3
+  }
+}

@@ -2,6 +2,7 @@
 
 Run: python -m sim.mesh_sim sim/scenarios/three-nodes.json
 Stop all child nodes with Ctrl-C.
+Check a scenario's expectations instead (PASS/FAIL and metrics): add --check (see sim/check.py).
 """
 from __future__ import annotations
 
@@ -33,9 +34,14 @@ def load_scenario(path: Path) -> list[dict]:
 def main(argv=None) -> None:
     parser = argparse.ArgumentParser(prog="mesh-sim")
     parser.add_argument("scenario", type=Path)
+    parser.add_argument("--check", action="store_true",
+                        help="run one sweep on a throwaway hub and print PASS/FAIL and metrics, then exit")
     parser.add_argument("--hub", default=os.environ.get("HUB_URL", "http://127.0.0.1:8080"))
     parser.add_argument("--state-dir", type=Path, default=Path(".mesh-sim"))
     args = parser.parse_args(argv)
+    if args.check:
+        from sim.check import main as check
+        raise SystemExit(check([str(args.scenario)]))
 
     processes: list[subprocess.Popen] = []
     args.state_dir.mkdir(parents=True, exist_ok=True)
