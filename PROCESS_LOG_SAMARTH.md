@@ -6,6 +6,6 @@
 
 **AI-generated code attribution.** Most code in my commits was written by Claude Code from my instructions; I set scope, design decisions and acceptance criteria, reviewed diffs, and approved every push. No external code was copied.
 
-**Verification narrative.** Every feature shipped with tests (120 pass now) and a live check on the dashboard using the simulator. Review caught real bugs: colima only mounts the home folder, so sandboxed jobs could not see their files; widening also widened `epochs`; a CLI error path exited the coordinator; and the sweep endpoints had no authentication.
+**Verification narrative.** Every feature shipped with tests (163 pass now) and a live check on the dashboard using the simulator. Review caught real bugs: colima only mounts the home folder, so sandboxed jobs could not see their files; widening also widened `epochs`; a CLI error path exited the coordinator; and the sweep endpoints had no authentication.
 
 **What I learned.** Agents are easy to connect and hard to trust. Identity, consent, sandboxing and independent re-execution mattered more than prompting, and an LLM's output must be validated by code before it runs.
