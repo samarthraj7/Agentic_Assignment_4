@@ -1,0 +1,17 @@
+{
+  "generated_at": "2026-12-10T08:59:52.075053+00:00",
+  "project": "experimentmesh",
+  "planner": "fake",
+  "tracing_enabled": "true",
+  "awaited_approval": true,
+  "status": "completed",
+  "report": "Sweep 4410593e finished: completed (objective loss:min, plan source: llm).\nBest verified result: 4410593e-03 on idle with params {'lr': 0.2}.\nCross-node reproduced: 4410593e-03: loss 0.096746 reproduced as 0.096746 on gpu",
+  "trace_ids": [
+    "01a25f2e-0ace-70ee-a8ec-0f46ab5013be",
+    "01a25f2e-0b1c-7563-99bd-de2fc5d32719"
+  ],
+  "trace_links": [
+    "https://smith.langchain.com/o/46eda27e-d21a-4756-b76f-6bcec94aafad/projects/p/f2198011-0482-4fc4-9582-d59b1e9a2445/r/01a25f2e-0ace-70ee-a8ec-0f46ab5013be?trace_id=01a25f2e-0ace-70ee-a8ec-0f46ab5013be&start_time=2026-12-10T08:59:42.670458",
+    "https://smith.langchain.com/o/46eda27e-d21a-4756-b76f-6bcec94aafad/projects/p/f2198011-0482-4fc4-9582-d59b1e9a2445/r/01a25f2e-0b1c-7563-99bd-de2fc5d32719?trace_id=01a25f2e-0b1c-7563-99bd-de2fc5d32719&start_time=2026-12-10T08:59:42.748283"
+  ]
+}

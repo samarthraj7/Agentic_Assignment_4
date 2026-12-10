@@ -40,13 +40,20 @@ async def traced_workflow() -> dict:
                                             inputs={"goal": "find a stable learning rate", "job": job.model_dump()})
             done = await start_or_resume("trace-1", llm, runner, db=db, resume={"approved": True})
     ids = [str(r.id) for r in collected.traced_runs]
+    from langchain_core.tracers.langchain import wait_for_all_tracers
+    wait_for_all_tracers()  # traces upload in the background; links exist only once the upload finishes
     links = []
-    try:
-        from langsmith import Client
-        client = Client()
-        links = [client.read_run(i).url for i in ids]
-    except Exception as exc:  # noqa: BLE001 - recorded, links are optional
-        links = [f"unavailable: {type(exc).__name__}"]
+    for run_id in ids:
+        for _ in range(10):
+            try:
+                from langsmith import Client
+                links.append(Client().read_run(run_id).url)
+                break
+            except Exception as exc:  # noqa: BLE001 - LangSmith may need a few seconds to index the run
+                error = f"unavailable: {type(exc).__name__}"
+                await asyncio.sleep(3)
+        else:
+            links.append(error)
     return {"generated_at": datetime.now(timezone.utc).isoformat(), "project": PROJECT,
             "planner": getattr(llm, "model", "scripted"), "tracing_enabled": os.environ.get("LANGSMITH_TRACING"),
             "awaited_approval": "__interrupt__" in planned, "status": done.get("status"),

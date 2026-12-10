@@ -335,7 +335,7 @@ From the evaluation and from the live runs (fuller table with evidence links in 
 - The lid-close and kill-switch steps were not recorded on the physical laptops (they are covered by automated
   tests and the simulator).
 - A second sweep with learned node speeds reached the target sooner but was not faster overall (section 8).
-- LangSmith tracing: see section 13.
+- LangSmith: one traced workflow (2 traces) recorded, with the scripted planner rather than Gemini (section 13).
 
 ## 13. Reproduction
 
@@ -351,7 +351,13 @@ HUB_URL=https://<hub> .venv/bin/python -m evals.coding_runs     # snapshot of th
 
 **LangSmith tracing.** The coordinator's LangGraph workflows (plan → approve → run → report, and the coding
 chain) send traces to LangSmith when `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY` are set; no code change is
-needed. Recorded traces: none yet (no LangSmith key was available when this report was written).
+needed. **Recorded:** on 2026-12-10, `python -m evals.langsmith_trace` ran one real workflow on a throwaway mesh (real
+hub, two node daemons, Docker): the plan paused for approval, was approved, ran and completed. It produced 2 traces
+in the LangSmith project `experimentmesh` (IDs `01a25f2e-0ace-70ee-a8ec-0f46ab5013be` and
+`01a25f2e-0b1c-7563-99bd-de2fc5d32719`), confirmed in the LangSmith dashboard; IDs and links are in
+`evals/results/langsmith_traces.json`. The planner in that run was the scripted test planner (no Gemini key in that
+shell), so the traces show the workflow's structure and timing, not Gemini's output. The links open only for
+members of the team's LangSmith organisation.
 
 The full evaluation needs Docker and the `python:3.12-slim` and `experimentmesh/torch-cpu:0.1` images. The physical
 coding-run figures in section 6 are in `evals/results/coding_runs.json`, exported from the hub's ledger.
