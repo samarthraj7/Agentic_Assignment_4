@@ -291,7 +291,9 @@ Firestore.
   per 100,000 writes and USD 0.06 per 100,000 reads).
 - *Gemini planning:* about USD 0.0002 per plan; even 100 plans a week costs about USD 0.02.
 
-**Total: about USD 15–17 per week**, almost all of it the always-on Cloud Run instance. Compute runs on the
+**Total: about USD 15–17 per week while laptops stay connected**, almost all of it the Cloud Run instance. The service is
+deployed with a minimum of 0 instances, so when no laptop or browser is connected it scales to zero and the weekly
+cost at demo traffic is close to USD 0 within the free tier. Compute runs on the
 teammates' own laptops at no cloud cost. Raising the heartbeat interval or letting the hub scale to zero when no
 laptop is connected are the main levers.
 
