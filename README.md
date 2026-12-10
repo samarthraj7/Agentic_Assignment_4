@@ -7,7 +7,6 @@ phone approvals, Web Push, and node controls. CSCI 599 Assignment 4 capstone.
 
 - Full design: [PROPOSAL.md](PROPOSAL.md)
 - Diagrams (use case, flows, build plan): [docs/DIAGRAMS.md](docs/DIAGRAMS.md)
-- Grading checklist: [To_do_to_check.md](To_do_to_check.md)
 
 **Status: core demo implemented and Docker-tested.** One job travels end to end:
 1. the CLI sends it over A2A through the hub relay;

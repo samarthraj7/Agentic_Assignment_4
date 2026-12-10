@@ -1,6 +1,6 @@
 # ExperimentMesh Diagrams
 
-GitHub renders these Mermaid diagrams automatically. Sources of truth: [PROPOSAL.md](../PROPOSAL.md) and [To_do_to_check.md](../To_do_to_check.md).
+GitHub renders these Mermaid diagrams automatically. Source of truth: [PROPOSAL.md](../PROPOSAL.md).
 
 ## 1. Use case diagram
 ```mermaid

@@ -185,7 +185,7 @@ Shared contract: `shared/schemas.py` (TaskProfile, Telemetry, VerificationNote a
 | **3** | Monitor and adapt branches (NaN, out-of-memory, widen, re-balance); approval `interrupt()`; Gemini Planner | Guardian v1 (deterministic pre/post checks + signed note); checkpoints and resume elsewhere; kill switch | A lid-close scenario recovers; Guardian rejects a bad task |
 | **4** | Web app: Mesh Chat, Sweep view (SSE); Cross-node Verifier; local/cloud router | Guardian v2 (local LLM injection scan); web Approvals + Web Push + QR pairing; My Node page; rate limits, audit log, output filter | Full demo flow on 2 real laptops + 1 GPU or VM, driven from a phone |
 | **5** | Eval harness and baselines; memory priors; Reports page | Adversarial suite (6 attacks, before and after); fault injection; `mesh doctor`; optional MCP server | All metrics produced into `evals/results/` |
-| **6** | Report, slides, video (both), process logs (each) | ← same | Submission checklist ([To_do_to_check.md](To_do_to_check.md)) all green |
+| **6** | Report, slides, video (both), process logs (each) | ← same | All deliverables submitted |
 
 ## 12. Known risks
 - Docker on macOS can't use the Apple GPU. Macs take CPU tasks; GPU tasks go to an NVIDIA machine or a GCE GPU VM. The Scheduler handles this naturally.
