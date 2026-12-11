@@ -125,10 +125,11 @@ def job_interface(job: JobManifest) -> tuple[dict[str, Value | None], set[str]]:
 def validate_plan(plan: SweepPlan, params: dict[str, Value | None], metrics: set[str],
                   *, require_sweep: bool = True, timeout_s: int | None = None) -> list[str]:
     errors: list[str] = []
-    # The budget reserves each job's full timeout, so a budget below one timeout lets no job run at all.
-    if timeout_s and plan.job_seconds_budget < timeout_s:
-        errors.append(f"job_seconds_budget {plan.job_seconds_budget}s is below one job's timeout ({timeout_s}s), "
-                      f"so no job could run; use at least {timeout_s * len(plan.configs)}s to run every config")
+    # The budget reserves each job's full timeout: it must cover every config once plus the winner's re-run on
+    # another laptop, or later configs (and the verification) are refused before they run.
+    if timeout_s and plan.job_seconds_budget < (needed := timeout_s * (len(plan.configs) + 1)):
+        errors.append(f"job_seconds_budget {plan.job_seconds_budget}s cannot run all {len(plan.configs)} configs "
+                      f"plus one verification at {timeout_s}s each; use at least {needed}s")
     if require_sweep and params and not plan.search_keys:
         errors.append("search_keys must list at least one job parameter")
     if require_sweep and plan.search_keys and len(plan.configs) < 2:

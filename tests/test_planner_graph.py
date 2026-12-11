@@ -74,13 +74,14 @@ def test_empty_sweep_is_rejected_then_revised():
     assert "search_keys must list" in llm.prompts[1]
 
 
-def test_budget_below_one_job_timeout_is_rejected_then_revised():
-    # sweep 8a9b1b09: Gemini chose a 300 s budget for 600 s jobs, so every job was rejected before running
+def test_budget_too_small_for_the_sweep_is_rejected_then_revised():
+    # sweeps 8a9b1b09 / f13fb5e6: Gemini chose 300 s and 600 s budgets for 600 s jobs, so all or all but one
+    # job was refused before running
     job = SMOKE.model_copy(update={"timeout_s": 600})
-    llm = FakeLLM([{**GOOD, "job_seconds_budget": 300}, GOOD])
+    llm = FakeLLM([{**GOOD, "job_seconds_budget": 600}, GOOD])
     plan, problems = make_plan("tune lr", job, llm)
-    assert plan.source == "llm-revised" and plan.job_seconds_budget >= 600
-    assert any("below one job's timeout (600s)" in p for p in problems)
+    assert plan.source == "llm-revised" and plan.job_seconds_budget >= 600 * 4
+    assert any("cannot run all 3 configs plus one verification" in p and "2400s" in p for p in problems)
     assert "JOB TIMEOUT: 600s" in llm.prompts[0]
 
 
